@@ -603,9 +603,10 @@ MIMIT answers only Italian IPs since 16 Oct 2026. Done: cleaning ported to
 `fuel-data` CLI, direct MIMIT download in the app with the published copy as
 fallback, data source in Settings (checked on the phone in light/dark theme,
 portrait/landscape), lean CI/CD (see "Pipeline"), docs. Left over, not
-blocking: the mobile-data measurement, the "MIMIT gave no answer" note and
+blocking: the "MIMIT gave no answer" note and
 airplane-mode → offline on a device (unit-tested only; the note needs a
-non-Italian network), and the MIMIT email (owner). Summary:
+non-Italian network), and the MIMIT email (owner). Mobile data: measured
+2026-12-12 (DEVELOPMENT.md "Performance"). Summary:
 https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)

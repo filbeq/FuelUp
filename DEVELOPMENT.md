@@ -418,8 +418,13 @@ phone, Wi-Fi, 22 Oct 2026):
 A direct refresh costs about 6–8 s more CPU, under 0.25 mAh (~0.005% of the
 battery), once a day at most. The first port cleaned in 18.5 s on the phone:
 regexes, `BigDecimal` (slow on Android) and too many distance calls in the
-misplaced check were replaced by exact equivalents. Not measured yet: the
-same on mobile data.
+misplaced check were replaced by exact equivalents.
+
+**On mobile data** (debug build, same phone, 4G, one refresh, 12 Dec 2026):
+10.5 s from the first request to the cache replaced: published-copy check
+0.42 s, MIMIT date 0.36 s, prices 3.36 s (3.94 MB) + stations 2.84 s (3.58 MB),
+i.e. 7.5 MB in 6.2 s (~1.2 MB/s), cleaning 2.93 s, parse 0.56 s. Like Wi-Fi
+(7.2–11.6 s); the app stays usable on the cached data meanwhile.
 
 To see the timings yourself: `adb logcat -s FuelUpPerf` (debug and measure builds).
 Debug builds also enable StrictMode, which logs any disk or network access on
