@@ -126,13 +126,25 @@ class MapViewModel(
             val cached = withContext(ioDispatcher) { PerfLog.timeWithHeap("cache") { repository.loadCached() } }
             val prepared = cached?.let { prepare(it, choice) }
             val lastChecked = withContext(ioDispatcher) { repository.lastMetaCheck() }
-            _state.value = MapUiState(
-                cached, prepared?.geoJson, DataStatus.Loading, choice, prepared?.ranking.orEmpty(), lastChecked,
-                favorites = favorites,
-            )
+            // Update, don't replace: a fuel picked or "Update data now" tapped meanwhile stays (issue #10).
+            _state.update {
+                it.copy(
+                    snapshot = cached,
+                    stationsGeoJson = prepared?.geoJson,
+                    ranking = prepared?.ranking.orEmpty(),
+                    status = DataStatus.Loading,
+                    lastChecked = lastChecked,
+                    favorites = favorites,
+                )
+            }
             PerfLog.mark("cached stations ready for the map")
-            cached?.let { refreshFavorites(it) }
-            cached?.let { viewModelScope.launch { buildSearch(it) } }
+            if (cached != null) {
+                // Another fuel picked while these prices were ranked: rank them for it, as setChoice does.
+                val current = _state.value.choice
+                if (current != choice) viewModelScope.launch { rerank(cached, current) }
+                refreshFavorites(cached)
+                viewModelScope.launch { buildSearch(cached) }
+            }
             refresh(force = false)
         }
     }
@@ -143,15 +155,21 @@ class MapViewModel(
         _state.update { it.copy(choice = choice) }
         viewModelScope.launch {
             withContext(ioDispatcher) { choiceStore.save(choice) }
+            // No data yet: the start-up ranks the prices for the choice it finds.
             val snapshot = _state.value.snapshot ?: return@launch
-            val prepared = prepare(snapshot, choice)
-            // Ignore a result that arrives after the user already picked something else.
-            _state.update {
-                if (it.choice == choice && it.snapshot === snapshot) {
-                    it.copy(stationsGeoJson = prepared.geoJson, ranking = prepared.ranking)
-                } else {
-                    it
-                }
+            rerank(snapshot, choice)
+        }
+    }
+
+    /** Ranks [snapshot]'s prices for [choice] and shows them, unless the fuel or the data changed meanwhile. */
+    private suspend fun rerank(snapshot: Snapshot, choice: FuelChoice) {
+        val prepared = prepare(snapshot, choice)
+        // Ignore a result that arrives after the user already picked something else.
+        _state.update {
+            if (it.choice == choice && it.snapshot === snapshot) {
+                it.copy(stationsGeoJson = prepared.geoJson, ranking = prepared.ranking)
+            } else {
+                it
             }
         }
     }

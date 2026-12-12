@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -115,6 +116,24 @@ class MapViewModelTest {
         assertEquals("2026-09-30", state.snapshot?.meta?.dataDate)
         assertEquals(FuelChoice(FuelKind.DIESEL, ServiceMode.SELF), state.choice)
         assertEquals(expectedPrices(state, state.choice), state.ranking.mapValues { it.value.priceMilli })
+    }
+
+    /**
+     * Issue #10: a fuel picked while the cache is still being read stays
+     * picked, and the map gets its prices (the start-up used to replace the
+     * whole state, putting the saved fuel back).
+     */
+    @Test
+    fun fuelPickedBeforeTheCacheIsReadyIsKept() {
+        val vm = viewModel(mapOf("fuel" to "DIESEL", "mode" to "SELF"))
+        val petrol = FuelChoice(FuelKind.PETROL, ServiceMode.SELF)
+        runBlocking(main) { vm.setChoice(petrol) } // a tap: on the main thread, like the app's
+        ioGate.countDown()
+
+        assertEquals(petrol, vm.awaitState { it.snapshot != null }.choice)
+        val ranked = vm.awaitState { it.ranking.mapValues { r -> r.value.priceMilli } == expectedPrices(it, petrol) }
+        assertEquals(petrol, ranked.choice)
+        assertNotNull(ranked.stationsGeoJson)
     }
 
     @Test
