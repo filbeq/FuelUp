@@ -492,6 +492,10 @@ object StationLayers {
         hypot(screen.x - point.x, screen.y - point.y)
     }
 
+    /** Whether any station or cluster is drawn inside [box] (start-up timing, see [StartupProbe]). */
+    fun hasRenderedStations(map: MapLibreMap, box: RectF): Boolean =
+        map.queryRenderedFeatures(box, STATION_LAYER_ID, CLUSTER_LAYER_ID).isNotEmpty()
+
     /** Replaces the stations shown (null = none). */
     fun setData(style: Style, geoJson: String?) {
         val source = style.getSourceAs<GeoJsonSource>(SOURCE_ID) ?: return

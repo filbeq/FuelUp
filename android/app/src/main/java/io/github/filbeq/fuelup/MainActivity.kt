@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import io.github.filbeq.fuelup.data.AppSettingsStore
+import io.github.filbeq.fuelup.map.MapRequestLog
 import io.github.filbeq.fuelup.ui.FuelUpApp
 import io.github.filbeq.fuelup.ui.settings.nightMode
 import io.github.filbeq.fuelup.ui.theme.FuelUpTheme
@@ -19,6 +20,7 @@ import org.maplibre.android.MapLibre
  */
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        PerfLog.mark("activity onCreate")
         applySavedTheme()
         super.onCreate(savedInstanceState)
         if (BuildConfig.DEBUG) {
@@ -26,13 +28,15 @@ class MainActivity : AppCompatActivity() {
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
         }
         // MapLibre must be initialised before any map view is created.
-        MapLibre.getInstance(this)
+        PerfLog.time("MapLibre init") { MapLibre.getInstance(this) }
+        MapRequestLog.install()
         enableEdgeToEdge()
         setContent {
             FuelUpTheme {
                 FuelUpApp()
             }
         }
+        PerfLog.mark("setContent done")
     }
 
     /**

@@ -18,6 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.filbeq.fuelup.PerfLog
 import io.github.filbeq.fuelup.data.Geo
 import io.github.filbeq.fuelup.data.MapArea
 import io.github.filbeq.fuelup.data.UserPosition
@@ -176,9 +177,10 @@ fun MapLibreMap(
             .logoEnabled(false)
             // Our own compass button replaces it (MapLibre's sat under the search bar).
             .compassEnabled(false)
-        MapView(context, options).apply {
-            onCreate(null)
+        PerfLog.time("MapView created") { MapView(context, options).apply { onCreate(null) } }.apply {
+            StartupProbe.watchMap(this)
             getMapAsync { map ->
+                PerfLog.mark("map ready")
                 map.addOnMapClickListener { latLng ->
                     val style = map.style?.takeIf { it.isFullyLoaded } ?: return@addOnMapClickListener false
                     val point = map.projection.toScreenLocation(latLng)
@@ -219,13 +221,16 @@ fun MapLibreMap(
     LaunchedEffect(mapView, styleUrl) {
         loadedStyle = null
         mapView.getMapAsync { map ->
+            PerfLog.mark("style requested")
             map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+                PerfLog.mark("style loaded")
                 LabelLanguage.apply(style, labelLanguage)
                 // Added first, so it lies under the stations.
                 UserLocationLayers.addBelowStations(style, currentLocationColor.value, currentLocationHalo.value)
                 // A new style starts empty: add our source and layers every time.
                 StationLayers.addTo(style, currentColors.value, labelFont, density, mapLabels)
                 UserLocationLayers.addAboveStations(style, currentLocationColor.value, currentLocationHalo.value, density)
+                PerfLog.mark("our layers added")
                 loadedStyle = style
             }
         }
@@ -233,6 +238,9 @@ fun MapLibreMap(
 
     LaunchedEffect(loadedStyle, stationsGeoJson) {
         loadedStyle?.let { StationLayers.setData(it, stationsGeoJson) }
+        if (loadedStyle != null && stationsGeoJson != null) {
+            mapView.getMapAsync { map -> StartupProbe.watchStations(mapView, map) }
+        }
     }
 
     LaunchedEffect(loadedStyle, selectedStationId) {

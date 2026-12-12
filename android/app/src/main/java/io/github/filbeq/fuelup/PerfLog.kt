@@ -1,33 +1,66 @@
 package io.github.filbeq.fuelup
 
 import android.annotation.SuppressLint
+import android.os.Process
+import android.os.SystemClock
+import android.os.Trace
 import android.util.Log
 
 /**
- * Performance measurements for debug builds (`adb logcat -s FuelUpPerf`).
- * Release builds log nothing.
+ * Performance measurements (`adb logcat -s FuelUpPerf`) in debug builds and the
+ * release-like "measure" build (DEVELOPMENT.md "Measuring start-up").
+ * `BuildConfig.PERF_LOG` is a constant `false` in release builds, so R8 removes
+ * every call: release builds log and trace nothing.
+ *
+ * Each line starts with the time since the process started and the thread,
+ * e.g. `+412 ms [main] style loaded`.
  */
 object PerfLog {
     private const val TAG = "FuelUpPerf"
     @PublishedApi internal const val MB = 1024 * 1024
 
+    /** Milliseconds since the process started (the zero of every cold-start figure). */
+    fun sinceStart(): Long = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+
     // Plain Log on purpose: "use Timber" comes from MapLibre's lint rules.
     @SuppressLint("LogNotTimber")
     fun log(message: String) {
-        if (BuildConfig.DEBUG) Log.d(TAG, message)
+        if (BuildConfig.PERF_LOG) Log.d(TAG, "+${sinceStart()} ms [${Thread.currentThread().name}] $message")
     }
 
+    /** A point in time: a log line, and a marker in a Perfetto trace. */
+    fun mark(label: String) {
+        if (!BuildConfig.PERF_LOG) return
+        val name = label.take(MAX_SECTION_NAME)
+        try {
+            Trace.beginSection(name)
+        } finally {
+            Trace.endSection()
+        }
+        log(label)
+    }
+
+    /** Times [block] (which must not suspend): a log line, and a section in a Perfetto trace. */
     inline fun <T> time(label: String, block: () -> T): T {
-        if (!BuildConfig.DEBUG) return block()
+        if (!BuildConfig.PERF_LOG) return block()
         val start = System.nanoTime()
-        val result = block()
+        val result = try {
+            Trace.beginSection(label.take(MAX_SECTION_NAME))
+            block()
+        } finally {
+            Trace.endSection()
+        }
         log("$label: ${(System.nanoTime() - start) / 1_000_000} ms")
         return result
     }
 
-    /** Like [time], plus the Java heap kept before/after (forces a GC: debug only). */
+    /**
+     * Like [time], plus the Java heap kept before/after. The heap figures need a
+     * forced GC, which distorts timings: debug builds only, the measure build
+     * times [block] plainly.
+     */
     inline fun <T> timeWithHeap(label: String, block: () -> T): T {
-        if (!BuildConfig.DEBUG) return block()
+        if (!BuildConfig.DEBUG) return time(label, block)
         val runtime = Runtime.getRuntime()
         runtime.gc()
         val before = runtime.totalMemory() - runtime.freeMemory()
@@ -42,4 +75,7 @@ object PerfLog {
         )
         return result
     }
+
+    /** Longest section name `android.os.Trace` accepts. */
+    @PublishedApi internal const val MAX_SECTION_NAME = 127
 }

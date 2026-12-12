@@ -116,6 +116,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
                 cached, prepared?.geoJson, DataStatus.Loading, choice, prepared?.ranking.orEmpty(), lastChecked,
                 favorites = favorites,
             )
+            PerfLog.mark("cached stations ready for the map")
             cached?.let { refreshFavorites(it) }
             cached?.let { viewModelScope.launch { buildSearch(it) } }
             refresh(force = false)
@@ -198,7 +199,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value.snapshot
         val (result, lastChecked) = withContext(Dispatchers.IO) {
             val result = PerfLog.timeWithHeap("refresh") { repository.refresh(current, force, manual) }
-            (result as? RefreshResult.Updated)?.let { PerfLog.log("data from ${it.snapshot.origin}") }
+            PerfLog.log("refresh result: ${if (result is RefreshResult.Updated) "Updated, data from ${result.snapshot.origin}" else result}")
             result to repository.lastMetaCheck()
         }
         val choice = _state.value.choice

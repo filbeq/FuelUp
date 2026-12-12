@@ -160,6 +160,10 @@ dependencies {
     // Window size classes: side panel instead of the bottom sheet on wide screens.
     implementation(libs.androidx.compose.material3.adaptive)
     implementation(libs.maplibre.android)
+    // Compile-only: the request log of debug/measure builds (map/MapRequestLog.kt)
+    // uses the OkHttp that MapLibre already ships. Keep the version equal to
+    // MapLibre's (DEVELOPMENT.md "Measuring start-up").
+    compileOnly(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(project(":core"))
     debugImplementation(libs.androidx.compose.ui.tooling)
