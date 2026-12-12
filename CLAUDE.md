@@ -186,7 +186,9 @@ small enough to be tested on a real phone before moving on.
   Turning an automatic switch off keeps what is on screen (no flip). Language:
   dropdown (system / Italiano / English).
   Theme and map style saved in SharedPreferences (`AppSettingsStore`, same file
-  as the fuel choice); the saved theme is applied before the first frame.
+  as the fuel choice); the saved theme is applied before the first frame,
+  and `SettingsViewModel` reads the settings when it is created (not in a
+  coroutine), so the map's first style is the saved one (issue #9).
 - AppCompat (step 6b): `MainActivity` is an `AppCompatActivity` with an
   AppCompat DayNight window theme, so `AppCompatDelegate` can switch the app
   language (`setApplicationLocales`, stored by AppCompat's
@@ -405,6 +407,10 @@ small enough to be tested on a real phone before moving on.
   Style URLs and attribution live in one place (`map/MapProvider.kt`,
   `CurrentMapProvider`) so the provider (e.g. MapTiler) can be swapped by
   changing a single constant. A provider that needs a key must keep it out of git.
+  Each style's background colour (copied from its `background` layer) is the
+  MapView's `foregroundLoadColor`, shown until its first frame; MapLibre's
+  default beige was the light flash before the dark map (issue #9, seen on
+  screen recordings).
 - Clustering (step 4): 24k points, clustering is mandatory. Use MapLibre's
   built-in GeoJSON source clustering (`GeoJsonOptions().withCluster(true)`),
   not per-marker annotations.
@@ -634,7 +640,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   before the parse starts (`MapViewModel.init` hops back to the busy main
   thread between its IO steps). Candidates, not done: one background block
   in `init`; search index after the stations are drawn; faster or cached
-  ranking. Dark map: style requested twice at start-up.
+  ranking.
 - **Publishing prep**:
   - **Name and package stay** (owner's decision, 2026-12-12): "FuelUp" and
     `io.github.filbeq.fuelup` (applicationId and Kotlin package) on the Play
