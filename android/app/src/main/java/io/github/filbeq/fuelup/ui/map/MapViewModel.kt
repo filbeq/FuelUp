@@ -26,8 +26,10 @@ import io.github.filbeq.fuelup.data.standardFuelIndices
 import io.github.filbeq.fuelup.data.station
 import io.github.filbeq.fuelup.map.StationLayers
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,7 +90,9 @@ enum class DataStatus {
  * then a refresh from the server if newer data can exist. All file and network
  * work runs on background threads; the ViewModel survives screen rotation.
  *
- * Built by [Factory] in the app; tests pass their own stores and dispatcher.
+ * Built by [Factory] in the app; tests pass their own stores, dispatcher and
+ * [scope] (it becomes `viewModelScope`; the default is lifecycle's own, on the
+ * main thread).
  * [lazyRepository] and [lazyFavoritesStore] are lazy: the first use is always on a
  * background thread, since Android touches the disk when it first resolves
  * `filesDir` or opens a SharedPreferences file.
@@ -98,7 +102,8 @@ class MapViewModel(
     private val choiceStore: FuelChoiceStore,
     lazyFavoritesStore: Lazy<FavoritesStore>,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ViewModel() {
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
     private val repository by lazyRepository
     private val favoritesStore by lazyFavoritesStore
 

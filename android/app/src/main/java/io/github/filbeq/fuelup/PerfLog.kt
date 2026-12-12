@@ -17,6 +17,14 @@ import android.util.Log
  */
 object PerfLog {
     private const val TAG = "FuelUpPerf"
+
+    /**
+     * Unit tests turn it off: they run on the JVM, where Android's `Log`,
+     * `Trace` and `SystemClock` only throw "not mocked". Release builds never
+     * get past the `BuildConfig.PERF_LOG` check, which comes first so R8 still
+     * removes the logging.
+     */
+    @PublishedApi @Volatile internal var enabled = true
     @PublishedApi internal const val MB = 1024 * 1024
 
     /** Milliseconds since the process started (the zero of every cold-start figure). */
@@ -25,12 +33,12 @@ object PerfLog {
     // Plain Log on purpose: "use Timber" comes from MapLibre's lint rules.
     @SuppressLint("LogNotTimber")
     fun log(message: String) {
-        if (BuildConfig.PERF_LOG) Log.d(TAG, "+${sinceStart()} ms [${Thread.currentThread().name}] $message")
+        if (BuildConfig.PERF_LOG && enabled) Log.d(TAG, "+${sinceStart()} ms [${Thread.currentThread().name}] $message")
     }
 
     /** A point in time: a log line, and a marker in a Perfetto trace. */
     fun mark(label: String) {
-        if (!BuildConfig.PERF_LOG) return
+        if (!BuildConfig.PERF_LOG || !enabled) return
         val name = label.take(MAX_SECTION_NAME)
         try {
             Trace.beginSection(name)
@@ -42,7 +50,7 @@ object PerfLog {
 
     /** Times [block] (which must not suspend): a log line, and a section in a Perfetto trace. */
     inline fun <T> time(label: String, block: () -> T): T {
-        if (!BuildConfig.PERF_LOG) return block()
+        if (!BuildConfig.PERF_LOG || !enabled) return block()
         val start = System.nanoTime()
         val result = try {
             Trace.beginSection(label.take(MAX_SECTION_NAME))
@@ -60,7 +68,7 @@ object PerfLog {
      * times [block] plainly.
      */
     inline fun <T> timeWithHeap(label: String, block: () -> T): T {
-        if (!BuildConfig.DEBUG) return time(label, block)
+        if (!BuildConfig.DEBUG || !enabled) return time(label, block)
         val runtime = Runtime.getRuntime()
         runtime.gc()
         val before = runtime.totalMemory() - runtime.freeMemory()
