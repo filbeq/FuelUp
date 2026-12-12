@@ -52,7 +52,7 @@ data object AboutRoute : NavKey
  */
 @Composable
 fun FuelUpApp(
-    mapViewModel: MapViewModel = viewModel(),
+    mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
     settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     nearMeViewModel: NearMeViewModel = viewModel(),
 ) {

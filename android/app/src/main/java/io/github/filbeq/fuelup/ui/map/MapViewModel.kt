@@ -2,8 +2,11 @@ package io.github.filbeq.fuelup.ui.map
 
 import android.app.Application
 import android.os.StrictMode
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.filbeq.fuelup.BuildConfig
 import io.github.filbeq.fuelup.PerfLog
 import io.github.filbeq.fuelup.data.AppSettingsStore
@@ -22,6 +25,7 @@ import io.github.filbeq.fuelup.data.StationSearch
 import io.github.filbeq.fuelup.data.standardFuelIndices
 import io.github.filbeq.fuelup.data.station
 import io.github.filbeq.fuelup.map.StationLayers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,51 +87,40 @@ enum class DataStatus {
  * Loads the station data when the app starts: the cache first (shown at once),
  * then a refresh from the server if newer data can exist. All file and network
  * work runs on background threads; the ViewModel survives screen rotation.
+ *
+ * Built by [Factory] in the app; tests pass their own stores and dispatcher.
+ * [lazyRepository] and [lazyFavoritesStore] are lazy: the first use is always on a
+ * background thread, since Android touches the disk when it first resolves
+ * `filesDir` or opens a SharedPreferences file.
  */
-class MapViewModel(application: Application) : AndroidViewModel(application) {
-    // Created on first use, which is always on a background thread:
-    // Android touches the disk when it first resolves filesDir.
-    private val repository by lazy {
-        StationRepository(
-            dir = File(application.filesDir, "data"),
-            fetcher = HttpFetcher(userAgent = "FuelUp/${BuildConfig.VERSION_NAME} (Android)"),
-            trace = { label, ms -> PerfLog.log("$label: $ms ms") },
-        )
-    }
-
-    private val choiceStore =
-        FuelChoiceStore(application.getSharedPreferences(AppSettingsStore.PREFS_NAME, Application.MODE_PRIVATE))
-
-    private val favoritesStore by lazy {
-        FavoritesStore(application.getSharedPreferences(FavoritesStore.PREFS_NAME, Application.MODE_PRIVATE))
-    }
+class MapViewModel(
+    lazyRepository: Lazy<StationRepository>,
+    private val choiceStore: FuelChoiceStore,
+    lazyFavoritesStore: Lazy<FavoritesStore>,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
+    private val repository by lazyRepository
+    private val favoritesStore by lazyFavoritesStore
 
     // The saved fuel is read at once, not in the start-up coroutine: the fuel
     // button shows the first value, and a default first showed "Benzina · Self"
-    // until the cache was ready (issue #11). One tiny file, normally already in
-    // memory (MainActivity read it for the theme): allowed on the main thread on
-    // purpose, as in SettingsViewModel.
-    private val _state = MutableStateFlow(
-        StrictMode.allowThreadDiskReads().let { oldPolicy ->
-            try {
-                startState(choiceStore)
-            } finally {
-                StrictMode.setThreadPolicy(oldPolicy)
-            }
-        },
-    )
+    // until the cache was ready (issue #11).
+    private val _state = MutableStateFlow(startState(choiceStore))
     val state: StateFlow<MapUiState> = _state.asStateFlow()
 
     private var refreshJob: Job? = null
+
+    // One at a time, so quick taps are saved in order.
+    private val saveDispatcher = ioDispatcher.limitedParallelism(1)
 
     init {
         refreshJob = viewModelScope.launch {
             // Already the saved choice (see _state): the prices are ranked once, for it.
             val choice = _state.value.choice
-            val favorites = withContext(Dispatchers.IO) { favoritesStore.load() }
-            val cached = withContext(Dispatchers.IO) { PerfLog.timeWithHeap("cache") { repository.loadCached() } }
+            val favorites = withContext(ioDispatcher) { favoritesStore.load() }
+            val cached = withContext(ioDispatcher) { PerfLog.timeWithHeap("cache") { repository.loadCached() } }
             val prepared = cached?.let { prepare(it, choice) }
-            val lastChecked = withContext(Dispatchers.IO) { repository.lastMetaCheck() }
+            val lastChecked = withContext(ioDispatcher) { repository.lastMetaCheck() }
             _state.value = MapUiState(
                 cached, prepared?.geoJson, DataStatus.Loading, choice, prepared?.ranking.orEmpty(), lastChecked,
                 favorites = favorites,
@@ -144,7 +137,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         if (choice == _state.value.choice) return
         _state.update { it.copy(choice = choice) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { choiceStore.save(choice) }
+            withContext(ioDispatcher) { choiceStore.save(choice) }
             val snapshot = _state.value.snapshot ?: return@launch
             val prepared = prepare(snapshot, choice)
             // Ignore a result that arrives after the user already picked something else.
@@ -186,9 +179,6 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(saveDispatcher) { favoritesStore.save(new) }
     }
 
-    // One at a time, so quick taps are saved in order.
-    private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
-
     /** "Retry" button: check the server now, ignoring the hourly limit. */
     fun retry() {
         if (refreshJob?.isActive == true) return
@@ -213,7 +203,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refresh(force: Boolean, manual: Boolean = false): RefreshResult {
         _state.update { it.copy(status = DataStatus.Loading) }
         val current = _state.value.snapshot
-        val (result, lastChecked) = withContext(Dispatchers.IO) {
+        val (result, lastChecked) = withContext(ioDispatcher) {
             val result = PerfLog.timeWithHeap("refresh") { repository.refresh(current, force, manual) }
             PerfLog.log("refresh result: ${if (result is RefreshResult.Updated) "Updated, data from ${result.snapshot.origin}" else result}")
             result to repository.lastMetaCheck()
@@ -265,5 +255,34 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         /** The state before any data: the saved fuel choice, so the first frame already shows it. */
         internal fun startState(choiceStore: FuelChoiceStore) = MapUiState(choice = choiceStore.load())
+
+        /** Builds the ViewModel with the app's files (`viewModel(factory = MapViewModel.Factory)`). */
+        val Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[APPLICATION_KEY])
+                val choiceStore = FuelChoiceStore(
+                    application.getSharedPreferences(AppSettingsStore.PREFS_NAME, Application.MODE_PRIVATE),
+                )
+                val repository = lazy {
+                    StationRepository(
+                        dir = File(application.filesDir, "data"),
+                        fetcher = HttpFetcher(userAgent = "FuelUp/${BuildConfig.VERSION_NAME} (Android)"),
+                        trace = { label, ms -> PerfLog.log("$label: $ms ms") },
+                    )
+                }
+                val favoritesStore = lazy {
+                    FavoritesStore(application.getSharedPreferences(FavoritesStore.PREFS_NAME, Application.MODE_PRIVATE))
+                }
+                // The ViewModel reads the saved fuel as it is created (see there). One
+                // tiny file, normally already in memory (MainActivity read it for the
+                // theme): allowed on the main thread on purpose, as in SettingsViewModel.
+                val oldPolicy = StrictMode.allowThreadDiskReads()
+                try {
+                    MapViewModel(repository, choiceStore, favoritesStore)
+                } finally {
+                    StrictMode.setThreadPolicy(oldPolicy)
+                }
+            }
+        }
     }
 }
