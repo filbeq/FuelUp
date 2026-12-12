@@ -619,9 +619,15 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 - **Cold start** takes ~750 ms; measure where it goes (cache parse, ranking,
   GeoJSON, style load) and trim.
 - **Publishing prep**:
-  - **The name "FuelUp" is taken on the Play Store** (`com.takeapp.fuelup`):
-    the app name and the package name (`io.github.filbeq.fuelup`, also the
-    Kotlin package) must change before publishing.
+  - **Name and package stay** (owner's decision, 2026-12-12): "FuelUp" and
+    `io.github.filbeq.fuelup` (applicationId and Kotlin package) on the Play
+    Store too. The other "FuelUp" there (`com.takeapp.fuelup`) is a fuel
+    log/consumption tracker, a different purpose; a new applicationId would be
+    a new app for Android (no update over the installed release, favourites
+    lost). Before publishing: check the EU trademark databases (TMview/EUIPO)
+    for "FuelUp"; the store listing must make the purpose (fuel prices map)
+    clear. For Play to update a GitHub install, Play App Signing must use our
+    own release key (signatures must match).
   - Privacy policy URL (required for every app; the README's privacy section
     can become a page on GitHub Pages); Data safety form: nothing collected.
   - Release signing (keystore kept out of git), release build check on all
@@ -680,7 +686,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 7. "Near me" with location permission: my-location button, accuracy disc,
    cheapest-nearby list (5/10/20 km, price/distance).
 8. Later: see "Backlog for step 8" above (layout fixes, map reload, cold
-   start, search, favourites, price history, publishing prep incl. renaming).
+   start, search, favourites, price history, publishing prep).
 
 9. First GitHub release (pre-release 0.1.0): R8, signing, release workflow,
    GPL-3.0 + notices, README for users, "FuelUp Dev" debug app.

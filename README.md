@@ -40,8 +40,7 @@ It needs Android 8 or newer.
 3. To update, install the new version's APK the same way: your favourites and
    settings are kept.
 
-The future Play Store version will be a separate app with a new name: it will
-not update this one.
+The future Play Store version will be the same app, with the same name.
 
 ## About the prices
 
