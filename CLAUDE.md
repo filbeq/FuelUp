@@ -627,7 +627,8 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
     lost). Before publishing: check the EU trademark databases (TMview/EUIPO)
     for "FuelUp"; the store listing must make the purpose (fuel prices map)
     clear. For Play to update a GitHub install, Play App Signing must use our
-    own release key (signatures must match).
+    own release key (signatures must match), which means uploading the private
+    release key to Google (decide when publishing).
   - Privacy policy URL (required for every app; the README's privacy section
     can become a page on GitHub Pages); Data safety form: nothing collected.
   - Release signing (keystore kept out of git), release build check on all

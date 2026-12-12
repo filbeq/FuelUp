@@ -40,7 +40,9 @@ It needs Android 8 or newer.
 3. To update, install the new version's APK the same way: your favourites and
    settings are kept.
 
-The future Play Store version will be the same app, with the same name.
+A future Play Store version will keep the name FuelUp. Whether it can update a
+copy installed from GitHub, keeping your favourites, will be said here when it
+is published.
 
 ## About the prices
 
