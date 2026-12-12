@@ -1,6 +1,7 @@
 package io.github.filbeq.fuelup.ui.map
 
 import android.app.Application
+import android.os.StrictMode
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.filbeq.fuelup.PerfLog
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Where "near me" is at. */
 enum class NearMeStatus {
@@ -60,19 +60,25 @@ data class NearMeState(
  */
 class NearMeViewModel(application: Application) : AndroidViewModel(application) {
     private val locator = UserLocator(application)
-    private val settingsStore by lazy {
+    private val settingsStore =
         NearbySettingsStore(application.getSharedPreferences(AppSettingsStore.PREFS_NAME, Application.MODE_PRIVATE))
-    }
-    private val _state = MutableStateFlow(NearMeState())
+
+    // Radius and order are read at once, not in a coroutine: the launch fix can
+    // open the list before such a coroutine is back, and a choice made before
+    // it would be overwritten (issue #10). The same small file as the fuel
+    // choice, already in memory: allowed on the main thread on purpose, as in
+    // MapViewModel.
+    private val _state = MutableStateFlow(
+        StrictMode.allowThreadDiskReads().let { oldPolicy ->
+            try {
+                NearMeState(settings = settingsStore.load())
+            } finally {
+                StrictMode.setThreadPolicy(oldPolicy)
+            }
+        },
+    )
     val state: StateFlow<NearMeState> = _state.asStateFlow()
     private var locateJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { settingsStore.load() }
-            _state.update { it.copy(settings = saved) }
-        }
-    }
 
     fun setRadius(radiusKm: Int) {
         _state.update { it.copy(radiusOverrideKm = null) }
