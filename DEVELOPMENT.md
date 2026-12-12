@@ -442,6 +442,16 @@ touched. `BuildConfig.PERF_LOG` turns the logging on in debug and measure
 builds; it is `false` in release, so R8 removes all of it (checked: no
 `FuelUpPerf` string in the release APK).
 
+**Don't judge start-up speed by trying FuelUp Dev by hand.** The debug build
+takes ~2.3 s to its first frame, and the first starts after any install
+(debug or measure) are slower still, because nothing is compiled yet: a
+measure build took 1.3–1.4 s on its first start after installing, ~0.5 s on
+the next ones, ~0.41 s after the `speed-profile` compile (12 Dec 2026). Judge
+start-up only on the measure build, after the warm-up launches and the
+compile of the protocol below, with runs of the builds being compared
+interleaved (A, B, A, B, …; at least 20 per build when looking for a small
+difference).
+
 What the log shows (`adb logcat -s FuelUpPerf ActivityTaskManager`), each line
 with the time since the process started and the thread:
 - milestones: `activity onCreate`, `MapView created`, `map ready`,
