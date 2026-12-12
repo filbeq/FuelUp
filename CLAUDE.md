@@ -338,6 +338,12 @@ small enough to be tested on a real phone before moving on.
   not the app theme. On the dark map its colour is only moderately different
   from the grey "average" marker (ΔE ≈ 11); the form (translucent ring + "da"
   label vs small solid disc) keeps them apart.
+- Measure build (cold-start step): build type `measure` = release-like (R8,
+  not debuggable, profileable), debug key, installed as FuelUp Dev over the
+  debug build (no `run-as` while installed: snapshot first). Logging in
+  `PerfLog`/`StartupProbe`/`MapRequestLog`, gated on `BuildConfig.PERF_LOG`
+  (off in release, removed by R8); the request log needs `compileOnly`
+  OkHttp equal to MapLibre's (check on MapLibre upgrades).
 - Debug builds are arm64-only to keep installs small; the release APK has
   arm64-v8a + armeabi-v7a (~25 MB, every real phone; x86/x86_64 left out).
 - Releases (step 9): GitHub Releases only for now, GPL-3.0 (© filbeq;
@@ -616,8 +622,14 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Backlog for step 8 (in no particular order)
 
-- **Cold start** takes ~750 ms; measure where it goes (cache parse, ranking,
-  GeoJSON, style load) and trim.
+- **Cold start** (measured 2026-12-12 on the measure build, DEVELOPMENT.md
+  "Measuring start-up"; the old "~750 ms" was one debug-build frame): first
+  frame ~0.47 s, stations drawn ~1.63 s (medians). Critical path: cache parse
+  0.38 s + ranking 0.3 s + MapLibre's GeoJSON clustering 0.37 s, plus ~0.2 s
+  before the parse starts (`MapViewModel.init` hops back to the busy main
+  thread between its IO steps). Candidates, not done: one background block
+  in `init`; search index after the stations are drawn; faster or cached
+  ranking. Dark map: style requested twice at start-up.
 - **Publishing prep**:
   - **Name and package stay** (owner's decision, 2026-12-12): "FuelUp" and
     `io.github.filbeq.fuelup` (applicationId and Kotlin package) on the Play

@@ -193,6 +193,7 @@ cd android
 ./gradlew lint                 # also checks that every string is translated
 ./gradlew installDebug         # install on the connected phone (as "FuelUp Dev")
 ./gradlew assembleRelease      # minified release APK, see "Releases"
+./gradlew assembleMeasure      # release-like "FuelUp Dev" for timings, see "Measuring start-up"
 ```
 
 No API keys are needed: the map uses OpenFreeMap tiles.
@@ -270,6 +271,9 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/data/MapArea.kt` | The part of the map the area list covers; its size limit |
 | `java/…/ui/map/SearchAreaButton.kt` | "Search this area" over the map |
 | `java/…/map/UserLocationLayers.kt` | Accuracy disc and search circle on the map |
+| `java/…/PerfLog.kt` | Timings in logcat (`FuelUpPerf`) and Perfetto sections; debug and measure builds only |
+| `java/…/map/StartupProbe.kt` | Start-up milestones of the map ("stations drawn", basemap complete, idle); debug/measure only |
+| `java/…/map/MapRequestLog.kt` | Logs MapLibre's network requests (style, tiles); debug/measure only |
 | `java/…/ui/about/AboutScreen.kt` | Data source, notices, map credits |
 | `java/…/ui/theme/` | Fixed FuelUp light/dark palette |
 | `res/values/strings.xml`, `res/values-it/strings.xml` | English and Italian text |
@@ -392,7 +396,7 @@ Release builds will be faster.
 | Whole app memory (PSS) with map + data | ~225 MB (Java 30, native 59, graphics 65, debug code 55) |
 | UI frames while the cache is parsed | 1–2% janky, 99th percentile 15–36 ms |
 | Map frames while panning (SurfaceFlinger) | steady 16.7 ms (60 fps), none missed |
-| Cold start | one long frame (~750 ms) from MapLibre start-up, with or without data |
+| Cold start | see "Measuring start-up" below (the old "one ~750 ms frame" was a debug build) |
 | Build the search index (background, once per download) | ~1 s, +5 MB Java heap (3 Oct 2026) |
 | Search per keystroke (21.5k stations) | 4–10 ms; up to ~70 ms for a 2-letter query matching thousands (3 Oct 2026) |
 | Back from Settings/About to the map | before: map rebuilt, 1.04–2.16 s (median 1.27 s, 10 runs) until fully drawn; now: no redraw needed, the map is complete in every frame of the ~0.5 s fade (3 Oct 2026) |
@@ -417,11 +421,125 @@ regexes, `BigDecimal` (slow on Android) and too many distance calls in the
 misplaced check were replaced by exact equivalents. Not measured yet: the
 same on mobile data.
 
-To see the timings yourself: `adb logcat -s FuelUpPerf` (debug builds only).
+To see the timings yourself: `adb logcat -s FuelUpPerf` (debug and measure builds).
 Debug builds also enable StrictMode, which logs any disk or network access on
 the main thread (MapLibre's own start-up shows up there; our code doesn't).
 
-### Fuel filter and price comparison
+### Measuring start-up
+
+Debug builds are debuggable and not minified, and `PerfLog.timeWithHeap`
+forces garbage collections in them: their timings are not representative.
+Measure with the **measure** build type instead: R8 and resource shrinking
+like release, not debuggable, `profileable` (Perfetto can look inside),
+signed with the debug key and installed as FuelUp Dev over the debug build
+(same id and key, so its cache and settings are kept). The release app is never
+touched. `BuildConfig.PERF_LOG` turns the logging on in debug and measure
+builds; it is `false` in release, so R8 removes all of it (checked: no
+`FuelUpPerf` string in the release APK).
+
+What the log shows (`adb logcat -s FuelUpPerf ActivityTaskManager`), each line
+with the time since the process started and the thread:
+- milestones: `activity onCreate`, `MapView created`, `map ready`,
+  `style requested` / `style loaded`, `our layers added`, `map first frame`,
+  `cached stations ready for the map`, `setGeoJson`, **`stations drawn`**
+  (the first frame in which our station or cluster layer has features on
+  screen; it also calls `reportFullyDrawn()`, so logcat prints `Fully drawn`),
+  `map fully rendered` (MapLibre's `fully`: every source loaded, basemap tiles
+  included, so not used for "stations drawn"), `map idle`;
+- durations: cache parse, price ranking, GeoJSON, search index, refresh and
+  its result;
+- every network request MapLibre makes (`http 200 style liberty`, `http 304
+  tile 9/272/186`, cancelled tiles). A style or tile MapLibre serves from its
+  own cache makes no request: no style line before `style loaded` = style
+  from the cache.
+
+**The request log relies on OkHttp.** MapLibre fetches through OkHttp and
+lets the app pass its own client (`HttpRequestUtil.setOkHttpClient`).
+`MapRequestLog` passes one equal to MapLibre's default (a dispatcher with 20
+requests per host), built lazily on the first request like MapLibre's, plus a
+logging interceptor. OkHttp is a `compileOnly` dependency at **4.12.0, the
+version MapLibre 13.6.1 ships**: when upgrading MapLibre, check its OkHttp
+version (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath
+| grep okhttp`) and update `okhttp` in `libs.versions.toml` to match. A major
+OkHttp bump could crash debug and measure builds at start-up; release builds
+are unaffected (the code is removed).
+
+**Protocol** (12 Dec 2026, see "Run on a phone" for the phone rules):
+1. Snapshot the phone state while the debug build is installed (a
+   non-debuggable app has no `run-as`): `settings.xml`, favourites, cache date,
+   rotation, font scale, network.
+2. The cache must hold yesterday's data, so the launch makes no network call
+   (check `refresh result: UpToDate` and no `download` line in each run).
+3. `./gradlew :app:assembleMeasure`, then `adb install -r
+   app/build/outputs/apk/measure/app-measure.apk`; three warm-up launches, then
+   `adb shell cmd package compile -f -m speed-profile io.github.filbeq.fuelup.debug`
+   (the state nightly dexopt gives a daily user).
+4. Each run: `adb logcat -c`, stream `adb logcat -v threadtime FuelUpPerf:D
+   ActivityTaskManager:I '*:S'` to a file (the phone's 256 KiB log buffer
+   loses early lines otherwise), `adb shell am start -W -S -n
+   io.github.filbeq.fuelup.debug/io.github.filbeq.fuelup.MainActivity`
+   (`-S` = force-stop first: true cold start; `TotalTime` = first frame),
+   wait 10 s. 10 runs per map style (switch in Settings through the UI).
+5. Optional: a Perfetto trace of one run (atrace categories am, wm, gfx, view,
+   dalvik, binder_driver, res, `atrace_apps` = the Dev id; on Android 11 the
+   config must come through stdin: `cat cfg | adb shell perfetto --txt -c - -o
+   /data/misc/perfetto-traces/x.pftrace --background`); read it locally with
+   the `perfetto` Python package (`trace_processor`).
+6. `./gradlew installDebug` (debuggable again, data kept), restore and diff
+   the snapshot.
+
+Not controllable without root: the page cache (files may already be in RAM)
+and CPU frequency, hence min–max next to the median.
+
+**Results** (measure build, Redmi Note 9 Pro, Android 11, 21.3k stations (data of 11 Dec),
+Gasolio Self, location granted (launch fix), mobile data, style and tiles from
+MapLibre's cache, 10 runs light map + 10 dark, 12 Dec 2026; light and dark
+differ by less than the spread, so all 20 together). "t" = time since the
+process started.
+
+| Phase | Median (min–max), ms | Thread |
+|---|---|---|
+| Process start → `activity onCreate` (t) | 68 (62–92) | main |
+| MapLibre init | 13 (12–15) | main |
+| MapView created (t) | 159 (144–189) | main |
+| Style load, requested → loaded (from cache) | 49 (33–148) | MapLibre |
+| Our layers added (t) | 385 (343–532) | main |
+| **First frame** (`am start` `TotalTime`) | **466 (421–598)** | |
+| Cache parse starts (t) | 370 (313–425) | background |
+| Cache parse | 384 (331–661) | background |
+| Price ranking | 298 (239–471) | background |
+| GeoJSON building | 51 (49–82) | background |
+| Data ready for the map (t) | 1152 (1010–1521) | |
+| Data ready → `setGeoJson` called | 100 (73–161) | main (waits for a frame) |
+| `setGeoJson` | 21 (21–56) | main |
+| `setGeoJson` → stations on screen (MapLibre parses and clusters the GeoJSON) | 372 (320–678) | MapLibre worker |
+| **Stations drawn** (t) | **1634 (1488–2096)** | |
+| `Fully drawn` (logcat) | 1727 (1565–2211) | |
+| Basemap complete, MapLibre `fully` (t) | 1424 (1233–1669) | MapLibre |
+| Map idle (t) | 2154 (1823–2434) | MapLibre |
+| Search index (starts with the data, in parallel) | 652 (582–904) | background |
+
+The probe that detects "stations drawn" queries the map once per frame until
+it finds a station: 13–51 ms of main-thread time in all, spread over ~20
+frames (measurement overhead, included above).
+
+Where the time goes: the first frame (~0.47 s) is not the problem; the
+**station data path is the critical path**: cache parse (~0.38 s) + ranking
+(~0.3 s) + MapLibre's own GeoJSON parse and clustering (~0.37 s), plus two
+waits:
+- the cache parse starts only at ~+370 ms although the ViewModel exists by
+  ~+160 ms: `MapViewModel.init` returns to the main thread between its
+  `withContext(Dispatchers.IO)` steps (fuel choice, favourites, cache), and the
+  main thread is busy with the first frame. The Perfetto trace shows the
+  background threads idle from ~+180 to ~+300 and ~+320 to ~+350 ms;
+- data ready → `setGeoJson` ~0.1 s (the state reaches the map at the next
+  frame, with MapLibre already busy).
+While MapLibre clusters the stations, the search index (~0.65 s) and the JIT
+run in parallel on the same cores (trace: MapLibre worker 290 ms CPU, search
+386 ms, JIT 292 ms in that window). With the dark map the style is requested
+twice at start-up (`style requested` twice, the first is cancelled; light map:
+once).
+
 
 **Fuel choice.** The button on the right of the map shows the current choice
 and opens a bottom sheet with tiles for the standard product of each type
