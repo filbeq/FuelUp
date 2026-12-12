@@ -71,6 +71,7 @@ android {
             // (~25 MB instead of ~62 MB per install). For an x86_64 emulator, add
             // "x86_64" here.
             ndk { abiFilters += "arm64-v8a" }
+            buildConfigField("boolean", "PERF_LOG", "true")
         }
         release {
             // R8: removes unused code (incl. the debug-only branches behind
@@ -88,8 +89,29 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            buildConfigField("boolean", "PERF_LOG", "false")
+        }
+        // Release-like build for timing measurements (DEVELOPMENT.md "Measuring
+        // start-up"): R8 and resource shrinking like release, not debuggable,
+        // profileable (src/measure/AndroidManifest.xml). Installed as FuelUp Dev
+        // over the debug build (same id and debug key, data kept), so the
+        // release app is never touched. Never published.
+        create("measure") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            ndk {
+                abiFilters.clear()
+                abiFilters += "arm64-v8a"
+            }
+            // PerfLog on: timings in logcat (FuelUpPerf).
+            buildConfigField("boolean", "PERF_LOG", "true")
         }
     }
+
+    // FuelUp Dev's name and DEV badge for the measure build too.
+    sourceSets.getByName("measure").res.directories.add("src/debug/res")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -111,6 +133,14 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true // the About screen shows BuildConfig.VERSION_NAME
+    }
+}
+
+// The measure build is for timings only: its unit tests would repeat the
+// release ones (CI's `./gradlew test`).
+androidComponents {
+    beforeVariants(selector().withBuildType("measure")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
     }
 }
 
