@@ -52,7 +52,7 @@ data object AboutRoute : NavKey
 @Composable
 fun FuelUpApp(
     mapViewModel: MapViewModel = viewModel(),
-    settingsViewModel: SettingsViewModel = viewModel(),
+    settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     nearMeViewModel: NearMeViewModel = viewModel(),
 ) {
     val mapState by mapViewModel.state.collectAsStateWithLifecycle()
