@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- OkHttp is compileOnly and must stay at the version MapLibre ships
+         (4.12.0 with MapLibre 13.6.1): debug/measure builds use MapLibre's copy
+         at run time. Lint's "newer version" (5.x) doesn't apply; check MapLibre's
+         OkHttp instead when upgrading MapLibre (DEVELOPMENT.md "Measuring start-up"). -->
+    <issue id="NewerVersionAvailable">
+        <ignore regexp="com\.squareup\.okhttp3:okhttp" />
+    </issue>
+</lint>
