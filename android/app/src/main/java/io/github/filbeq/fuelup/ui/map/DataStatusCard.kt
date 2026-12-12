@@ -30,12 +30,16 @@ import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
 @Composable
 fun DataStatusCard(state: MapUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val snapshot = state.snapshot
+    val loading = state.status == DataStatus.ReadingCache || state.status == DataStatus.Loading
+    // Short texts: each must fit beside the widest fuel button on a portrait phone
+    // (see MapTopControls), or the button drops to a row of its own.
     val message: Int? = when (state.status) {
+        DataStatus.ReadingCache -> if (snapshot == null) R.string.status_reading_cache else null
         DataStatus.Loading -> if (snapshot == null) R.string.status_loading else null
         DataStatus.Ready -> null
         DataStatus.Offline -> if (snapshot == null) R.string.error_no_connection else R.string.status_offline
         DataStatus.Failed -> if (snapshot == null) R.string.error_download_failed else R.string.status_update_failed
-        DataStatus.UpdateRequired -> R.string.error_update_required
+        DataStatus.UpdateRequired -> R.string.status_update_required
     }
     val isError = snapshot == null && state.status in setOf(DataStatus.Offline, DataStatus.Failed) ||
         state.status == DataStatus.UpdateRequired
@@ -55,10 +59,10 @@ fun DataStatusCard(state: MapUiState, onRetry: () -> Unit, modifier: Modifier = 
                 if (snapshot != null) {
                     Text(dataDateText(snapshot.meta.pricesAt, now, inSentence = false), style = MaterialTheme.typography.titleSmall)
                 }
-                if (state.status == DataStatus.Loading) {
+                if (loading) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
-                if (snapshot == null && message != null && state.status == DataStatus.Loading) {
+                if (snapshot == null && message != null && loading) {
                     Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -70,7 +74,7 @@ fun DataStatusCard(state: MapUiState, onRetry: () -> Unit, modifier: Modifier = 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (message != null && state.status != DataStatus.Loading) {
+            if (message != null && !loading) {
                 Text(
                     stringResource(message),
                     style = MaterialTheme.typography.bodyMedium,

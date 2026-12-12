@@ -25,4 +25,11 @@ class MapViewModelTest {
         val store = FuelChoiceStore(ReadOnlyPrefs(mapOf("fuel" to "DIESEL", "mode" to "SERVED")))
         assertEquals(FuelChoice(FuelKind.DIESEL, ServiceMode.SERVED), MapViewModel.startState(store).choice)
     }
+
+    /** Before any data the app is reading its cache, not downloading: the date pill must not say "Download". */
+    @Test
+    fun startsByReadingTheCache() {
+        val store = FuelChoiceStore(ReadOnlyPrefs(emptyMap()))
+        assertEquals(DataStatus.ReadingCache, MapViewModel.startState(store).status)
+    }
 }

@@ -39,7 +39,7 @@ data class MapUiState(
     val snapshot: Snapshot? = null,
     /** [snapshot]'s stations as GeoJSON for the map, built off the main thread. */
     val stationsGeoJson: String? = null,
-    val status: DataStatus = DataStatus.Loading,
+    val status: DataStatus = DataStatus.ReadingCache,
     /** Which fuel the map shows; remembered across launches. */
     val choice: FuelChoice = FuelChoice.Default,
     /** Price and comparison for [choice], by station id (stations not selling it are absent). */
@@ -65,7 +65,9 @@ sealed interface ManualUpdate {
 }
 
 enum class DataStatus {
-    /** Reading the cache or talking to the server. */
+    /** At start-up: reading the prices saved on the phone (nothing is downloaded yet). */
+    ReadingCache,
+    /** Talking to the server (and downloading, if there is newer data). */
     Loading,
     /** Showing the newest data available. */
     Ready,
