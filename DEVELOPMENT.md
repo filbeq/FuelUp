@@ -349,12 +349,11 @@ request could run code on the machine).
 MIMIT publishes), else the short weekday and date ("Prezzi di mar 06/10" /
 "Prices of Tue, Oct 6"). No time: it is always 08:00, which About explains.
 Short weekday so that in portrait the pill and the widest fuel button
-("Gasolio · Servito", "Diesel · Served") stay on one row at 100% font (checked
-on the phone with a Wednesday, the longest; with the full weekday the fuel
-button dropped to its own row). "Update data now" in Settings uses the same
+stay on one row at 100% font (checked on the phone with a Wednesday; with the
+full weekday the fuel button dropped to its own row). "Update data now" in Settings uses the same
 words ("Già aggiornato (prezzi di ieri)", `ui/map/DataDateText.kt`). Between midnight and the morning publication the day
 before yesterday is still the newest, so it gets no warning. Only data older
-than what should exist by now adds a neutral second line, "Aggiornamento in
+than what should exist by now adds a neutral second line, "Nuovi prezzi in
 ritardo" / "Update delayed": yesterday's prices from 14:00 Italian time (the
 staleness alarm's deadline, `pipeline/fuel_pipeline/freshness.py`), the day
 before's until then. The pill re-reads the clock at midnight, at 14:00 and when
@@ -362,6 +361,47 @@ the app comes back to the front. Unit tests cover midnight, the deadline and
 both clock changes. About says that MIMIT publishes each morning the prices in
 force at 08:00 on the previous day. To see the other states on a phone, shift
 `Instant.now()` in `DataStatusCard.kt` for a test build (don't commit it).
+
+**Every pill text must fit beside the fuel button** (issue #11). In portrait
+the pill and the fuel button share a row only if both fit
+(`MapTopControls`); otherwise the button drops to a row of its own, and jumps
+back when the text changes. Measured on the Redmi (1080 px, density 2.75,
+Roboto, 100% font, 12 Dec 2026): the widest fuel button is "Benzina ·
+Servito" (537 px with its margins; "Gasolio · Servito" 529 px), so the pill's
+content may be 433 px wide (English, "Diesel · Served": 468 px), 367 px for a
+text next to the spinner (English 402 px). The texts, in px (Italian /
+English):
+
+| State | Text | Width |
+|---|---|---|
+| Start-up, reading the cache (`ReadingCache`) | "Caricamento…" / "Loading…" | 256 / 170, spinner row |
+| No cache, downloading | "Download prezzi…" / "Downloading prices…" | 323 / 381, spinner row |
+| No cache, no answer (+ Retry) | "Nessuna connessione" / "No connection" | 395 / 261 |
+| No cache, download failed (+ Retry) | "Download non riuscito" / "Download failed" | 403 / 288 |
+| Data shown, offline | "Offline: prezzi salvati" / "Offline: saved prices" | 377 / 366 |
+| Data shown, check failed | "Verifica non riuscita" / "Update check failed" (Settings → Data says it in full) | 364 / 355 |
+| Newer app needed | "Aggiorna l'app" / "Update the app" | 259 / 274 |
+| Late | "Nuovi prezzi in ritardo" / "Update delayed" | 398 / 276 |
+| Longest date | "Prezzi di dom 01/01" / "Prices of Mon, May 10" | 350 / 394, also with the refresh spinner |
+
+Widths were computed with the phone's Roboto (`/system/fonts`) and
+the Material 3 type styles, calibrated on screen ("Prezzi di ieri" 212 px,
+"Gasolio · Servito" 286 px, "Caricamento…" pill 6 px narrower than computed),
+and checked with screenshots for "Caricamento…", "Download prezzi…" (cache
+moved aside on FuelUp Dev), "Nessuna connessione" (no cache, airplane mode)
+and "Prezzi di ieri". A new or reworded pill text needs the same check.
+
+**On a 360 dp wide phone** (100% font; the Redmi is ~393 dp) the same widths
+leave less room (computed, not fixed): with "Benzina/Gasolio · Servito" the
+button drops below the pill for "Download prezzi…", "Nessuna connessione",
+"Download non riuscito" (also with the Self labels), "Offline: prezzi
+salvati", "Verifica non riuscita", "Nuovi prezzi in ritardo" (also with
+Benzina · Self), "Prezzi di dom 01/01"-style dates (Benzina · Servito; with
+the refresh spinner beside them, every petrol/diesel label). In English
+"Downloading prices…" and dates next to the spinner (every petrol/diesel
+label), and "Prices of Mon, May 10"-style dates (Served labels). Fit there:
+"Caricamento…" / "Loading…", "Prezzi di ieri" / "Yesterday's prices" (without
+the spinner), "Aggiorna l'app", and everything next to Metano/GPL/GNL.
 
 **Update data now** (Settings → Data) skips rule 1: it always asks, then
 follows rules 2–5, and shows the outcome (updated / already up to date /

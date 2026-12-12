@@ -309,7 +309,10 @@ small enough to be tested on a real phone before moving on.
   other in the collapsed sheet (their markers overlap).
 - Fuel filter (step 6): standard product per type; Self/Servito only for petrol
   and diesel (LPG/methane/LNG are ~90–97% served-only); stations not selling the
-  choice are hidden (not greyed); choice saved in SharedPreferences.
+  choice are hidden (not greyed); choice saved in SharedPreferences, read when
+  `MapViewModel` is created (`startState`, not in its start-up coroutine), so
+  the fuel button's first frame is the saved choice and the start-up ranks
+  prices once, for it (issue #11).
 - Fuel selector (step 8.2): one floating button on the right of the map, under
   the gear or beside it (step 8.4; like Google Maps' map-type button), always showing the
   current choice ("Gasolio · Self"). It opens a modal bottom sheet: fuel chips,
@@ -446,12 +449,20 @@ small enough to be tested on a real phone before moving on.
   advises against it).
   Data date label (step 8.10, issue #2, `data/DataDateLabel.kt`): Italian
   time; "Prezzi di ieri" for yesterday's data, else short weekday + date
-  ("Prezzi di mar 06/10"; no time, always 08:00; short so the pill and the
-  widest fuel button "Gasolio · Servito" fit one portrait row at 100% font);
-  never a warning for the newest possible data
+  ("Prezzi di mar 06/10"; no time, always 08:00); never a warning for the
+  newest possible data
   (the day before yesterday until the morning publication); a neutral second
-  line "Aggiornamento in ritardo" only when older than expected, with the
-  freshness alarm's 14:00 deadline. Re-evaluated at midnight, 14:00 and on
+  line "Nuovi prezzi in ritardo" / "Update delayed" only when older than
+  expected, with the freshness alarm's 14:00 deadline. Every pill text must
+  fit one portrait row beside the widest fuel button ("Benzina · Servito",
+  8 px wider than "Gasolio · Servito") at 100% font, or the button drops to
+  its own row (issue #11): start-up "Caricamento…" (status `ReadingCache`:
+  reading the cache, never "Download"), "Download prezzi…" only for a real
+  download, short errors ("Nessuna connessione", "Download non riuscito",
+  "Verifica non riuscita", "Aggiorna l'app"; Settings → Data keeps the long
+  update-required sentence and explains a failed automatic check in full).
+  On 360 dp phones several texts still wrap (list in DEVELOPMENT.md). Limits and how they were measured:
+  DEVELOPMENT.md "Data date label". Re-evaluated at midnight, 14:00 and on
   resume. About explains MIMIT publishes the previous day's 08:00 prices each
   morning. Settings' "Update data now" results use the same words
   (`ui/map/DataDateText.kt`, "Già aggiornato (prezzi di ieri)").
