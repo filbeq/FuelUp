@@ -142,6 +142,7 @@
     <string name="update_result_updated">Aggiornato ai %1$s</string>
     <string name="update_result_up_to_date">Già aggiornato (%1$s)</string>
     <string name="update_result_offline">Nessuna connessione: riprova quando sei online</string>
+    <string name="settings_last_check_failed">L\'ultima verifica dei nuovi prezzi non è riuscita (errore del server o download non valido). Tocca per riprovare.</string>
     <string name="update_result_failed">Aggiornamento non riuscito: riprova più tardi</string>
     <string name="settings_source_mimit">Fonte: scaricati dal Ministero (MIMIT)</string>
     <string name="settings_source_pages">Fonte: copia pubblicata da FuelUp</string>

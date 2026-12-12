@@ -79,6 +79,8 @@ fun SettingsScreen(
     origin: DataOrigin?,
     /** The last attempt to reach MIMIT got no answer (as from outside Italy). */
     mimitUnreachable: Boolean,
+    /** The last automatic check for new prices failed (the date pill's short "check failed"). */
+    lastCheckFailed: Boolean,
     onUpdateNow: () -> Unit,
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
@@ -131,7 +133,7 @@ fun SettingsScreen(
             LanguageMenu(language, onLanguageChange, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
             SectionTitle(R.string.settings_data)
-            UpdateNowRow(dataUpdate, lastChecked, currentPricesAt, origin, mimitUnreachable, onUpdateNow)
+            UpdateNowRow(dataUpdate, lastChecked, currentPricesAt, origin, mimitUnreachable, lastCheckFailed, onUpdateNow)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
@@ -157,6 +159,8 @@ private fun SectionTitle(@StringRes title: Int) {
  * "Update data now": asks the server even if today's data is already here, then
  * says what happened. Under it, where the prices shown came from, why MIMIT
  * can't be used (when it gave no answer) and when the server was last checked.
+ * If the app's own check failed, it says so in full here: the date pill only
+ * has room for "check failed".
  */
 @Composable
 private fun UpdateNowRow(
@@ -165,6 +169,7 @@ private fun UpdateNowRow(
     currentPricesAt: String?,
     origin: DataOrigin?,
     mimitUnreachable: Boolean,
+    lastCheckFailed: Boolean,
     onUpdateNow: () -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -193,6 +198,7 @@ private fun UpdateNowRow(
                 outcome?.let { (text, isError) ->
                     Text(text, color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified)
                 }
+                if (update == ManualUpdate.Idle && lastCheckFailed) Text(stringResource(R.string.settings_last_check_failed))
                 origin?.let {
                     Text(
                         stringResource(

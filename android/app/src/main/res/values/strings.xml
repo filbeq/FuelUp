@@ -153,6 +153,8 @@
     <string name="update_result_updated">Updated to %1$s</string>
     <string name="update_result_up_to_date">Already up to date (%1$s)</string>
     <string name="update_result_offline">No connection: try again when you\'re online</string>
+    <!-- The full meaning of the date pill's "Update check failed". -->
+    <string name="settings_last_check_failed">The last check for new prices failed (server error or invalid download). Tap to try again.</string>
     <string name="update_result_failed">Update failed: try again later</string>
     <string name="settings_source_mimit">Source: downloaded from the Ministry (MIMIT)</string>
     <string name="settings_source_pages">Source: FuelUp\'s published copy</string>

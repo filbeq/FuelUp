@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.filbeq.fuelup.map.MapCamera
 import io.github.filbeq.fuelup.ui.about.AboutScreen
+import io.github.filbeq.fuelup.ui.map.DataStatus
 import io.github.filbeq.fuelup.ui.map.MapScreen
 import io.github.filbeq.fuelup.ui.map.MapViewModel
 import io.github.filbeq.fuelup.ui.map.NearMeViewModel
@@ -122,6 +123,7 @@ fun FuelUpApp(
                         currentPricesAt = mapState.snapshot?.meta?.pricesAt,
                         origin = mapState.snapshot?.origin,
                         mimitUnreachable = mapState.mimitUnreachable == true,
+                        lastCheckFailed = mapState.status == DataStatus.Failed,
                         onUpdateNow = mapViewModel::updateNow,
                         onOpenAbout = { backStack.add(AboutRoute) },
                         onBack = { backStack.removeAt(backStack.lastIndex) },
