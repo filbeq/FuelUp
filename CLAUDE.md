@@ -350,7 +350,11 @@ small enough to be tested on a real phone before moving on.
   LICENSE, THIRD_PARTY_NOTICES.md, legal notice in About). R8 +
   resource shrinking on; `proguard-rules.pro` holds only rules proven
   necessary. `appVersionName` in `app/build.gradle.kts` is the single version
-  source; versionCode = MAJOR×10000 + MINOR×100 + PATCH. Signing: PKCS12
+  source; versionCode = MAJOR×10000 + MINOR×100 + PATCH. Versioning
+  (owner's decision, 2026-12-12): any new user-visible feature → MINOR + 1,
+  PATCH back to 0; only bug fixes and/or performance improvements → PATCH
+  + 1; MAJOR stays 0 until the owner decides 1.0.0 (stable app, or the
+  first Play Store release). Signing: PKCS12
   keystore outside the repo (owner's, backed up), from env vars in CI or
   git-ignored `android/keystore.properties` locally; none → unsigned APK.
   `.github/workflows/release.yml`: tag `vX.Y.Z` (must match appVersionName,
