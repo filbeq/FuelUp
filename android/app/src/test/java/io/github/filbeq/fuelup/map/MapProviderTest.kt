@@ -3,6 +3,7 @@ package io.github.filbeq.fuelup.map
 import io.github.filbeq.fuelup.data.MapStyleMode
 import io.github.filbeq.fuelup.data.isDark
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapProviderTest {
@@ -32,4 +33,26 @@ class MapProviderTest {
             }
         }
     }
+
+    @Test
+    fun loadColourIsTheBackgroundOfTheLoadedStyle() {
+        // Issue #9: no light colour before the dark map (and the reverse).
+        for (mode in MapStyleMode.entries) {
+            for (darkTheme in listOf(false, true)) {
+                val expected = if (provider.styleUrl(mode, darkTheme) == provider.darkStyleUrl) provider.darkBackground else provider.lightBackground
+                assertEquals("$mode, darkTheme=$darkTheme", expected, provider.loadColor(mode, darkTheme))
+            }
+        }
+    }
+
+    @Test
+    fun backgroundsAreOpaqueAndDarkOnlyForTheDarkStyle() {
+        assertEquals(0xFF, provider.lightBackground ushr 24)
+        assertEquals(0xFF, provider.darkBackground ushr 24)
+        assertTrue(luma(provider.lightBackground) > 200)
+        assertTrue(luma(provider.darkBackground) < 100)
+    }
+
+    private fun luma(argb: Int): Double =
+        0.299 * (argb shr 16 and 0xFF) + 0.587 * (argb shr 8 and 0xFF) + 0.114 * (argb and 0xFF)
 }

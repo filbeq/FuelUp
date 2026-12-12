@@ -112,6 +112,8 @@ sealed interface CameraMove {
 @Composable
 fun MapLibreMap(
     styleUrl: String,
+    /** Colour shown until the map's first frame, see [MapProvider.loadColor]; read once, when the map is created. */
+    loadColor: Int,
     camera: MapCamera,
     onCameraIdle: (MapCamera) -> Unit,
     /** Stations as GeoJSON (see [StationLayers.buildGeoJson]); null = none yet. */
@@ -172,6 +174,9 @@ fun MapLibreMap(
                     .zoom(camera.zoom)
                     .build(),
             )
+            // The style's own background while loading, not MapLibre's beige (a light
+            // flash before the dark map, issue #9).
+            .foregroundLoadColor(loadColor)
             // Credits are shown by our own attribution bar (see MapProvider).
             .attributionEnabled(false)
             .logoEnabled(false)

@@ -101,6 +101,7 @@ import io.github.filbeq.fuelup.map.MapCamera
 import io.github.filbeq.fuelup.map.MapLabels
 import io.github.filbeq.fuelup.map.MapLibreMap
 import io.github.filbeq.fuelup.map.StationColors
+import io.github.filbeq.fuelup.map.loadColor
 import io.github.filbeq.fuelup.map.styleUrl
 import io.github.filbeq.fuelup.ui.isTallWindow
 import io.github.filbeq.fuelup.ui.isWideWindow
@@ -732,6 +733,7 @@ fun MapScreen(
         ) {
             MapLibreMap(
                 styleUrl = provider.styleUrl(mapStyle, darkTheme = appDark),
+                loadColor = provider.loadColor(mapStyle, darkTheme = appDark),
                 camera = camera,
                 onCameraIdle = onCameraChange,
                 stationsGeoJson = state.stationsGeoJson,
