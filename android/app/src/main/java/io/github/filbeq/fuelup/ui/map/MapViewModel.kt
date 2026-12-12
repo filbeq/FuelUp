@@ -1,6 +1,7 @@
 package io.github.filbeq.fuelup.ui.map
 
 import android.app.Application
+import android.os.StrictMode
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.filbeq.fuelup.BuildConfig
@@ -92,22 +93,35 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private val choiceStore by lazy {
+    private val choiceStore =
         FuelChoiceStore(application.getSharedPreferences(AppSettingsStore.PREFS_NAME, Application.MODE_PRIVATE))
-    }
 
     private val favoritesStore by lazy {
         FavoritesStore(application.getSharedPreferences(FavoritesStore.PREFS_NAME, Application.MODE_PRIVATE))
     }
 
-    private val _state = MutableStateFlow(MapUiState())
+    // The saved fuel is read at once, not in the start-up coroutine: the fuel
+    // button shows the first value, and a default first showed "Benzina · Self"
+    // until the cache was ready (issue #11). One tiny file, normally already in
+    // memory (MainActivity read it for the theme): allowed on the main thread on
+    // purpose, as in SettingsViewModel.
+    private val _state = MutableStateFlow(
+        StrictMode.allowThreadDiskReads().let { oldPolicy ->
+            try {
+                startState(choiceStore)
+            } finally {
+                StrictMode.setThreadPolicy(oldPolicy)
+            }
+        },
+    )
     val state: StateFlow<MapUiState> = _state.asStateFlow()
 
     private var refreshJob: Job? = null
 
     init {
         refreshJob = viewModelScope.launch {
-            val choice = withContext(Dispatchers.IO) { choiceStore.load() }
+            // Already the saved choice (see _state): the prices are ranked once, for it.
+            val choice = _state.value.choice
             val favorites = withContext(Dispatchers.IO) { favoritesStore.load() }
             val cached = withContext(Dispatchers.IO) { PerfLog.timeWithHeap("cache") { repository.loadCached() } }
             val prepared = cached?.let { prepare(it, choice) }
@@ -244,5 +258,10 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         }
         val geoJson = PerfLog.time("build GeoJSON") { StationLayers.buildGeoJson(stations, ranking) }
         Prepared(ranking, geoJson)
+    }
+
+    companion object {
+        /** The state before any data: the saved fuel choice, so the first frame already shows it. */
+        internal fun startState(choiceStore: FuelChoiceStore) = MapUiState(choice = choiceStore.load())
     }
 }
