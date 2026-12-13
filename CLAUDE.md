@@ -404,6 +404,11 @@ small enough to be tested on a real phone before moving on.
   ΔE2000 ≥ 20 from the price colours under normal vision and simulated
   protan/deutan/tritan vision. Palette in `ui/theme/Color.kt`, mirrored in
   `res/values*/colors.xml` (window background, launcher icon `brand`).
+  Exception (owner's decision, issue #12): error texts keep Material's default
+  red (`colorScheme.error`). They show only when there are no prices on screen
+  (empty map) or in Settings, so they can't be confused with an expensive
+  price; the one case over saved prices is the pill's "Aggiorna l'app", a
+  text, not a price.
 - Maps: MapLibre Native for Android (`org.maplibre.gl:android-sdk`) wrapped in
   Compose with `AndroidView` around `MapView`, kept in a single file. Chosen
   over the `maplibre-compose` wrapper, which is pre-1.0 with frequent breaking
