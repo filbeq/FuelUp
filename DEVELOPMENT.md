@@ -543,6 +543,13 @@ are unaffected (the code is removed).
 6. `./gradlew installDebug` (debuggable again, data kept), restore and diff
    the snapshot.
 
+For comparing builds, two more rules (13 Dec 2026): so that Android doesn't
+verify each of the many installs, turn "Verify apps over USB" off with the
+owner's OK (`settings put global verifier_verify_adb_installs 0`) for the runs
+only, and delete the key right after (a `trap` in the script does it even if a
+run fails); and never lock the phone from adb (`KEYCODE_SLEEP`): it then needs
+the owner's PIN.
+
 Not controllable without root: the page cache (files may already be in RAM)
 and CPU frequency, hence min–max next to the median.
 
@@ -591,9 +598,42 @@ waits:
   frame, with MapLibre already busy).
 While MapLibre clusters the stations, the search index (~0.65 s) and the JIT
 run in parallel on the same cores (trace: MapLibre worker 290 ms CPU, search
-386 ms, JIT 292 ms in that window). With the dark map the style is requested
-twice at start-up (`style requested` twice, the first is cancelled; light map:
-once).
+386 ms, JIT 292 ms in that window). With the dark map the style was requested
+twice at start-up (`style requested` twice, the first cancelled; light map:
+once); fixed since (issue #9).
+
+**Tried: one background block for the start-up data** (issue #10, 12–13 Dec
+2026). Reading the favourites, parsing the cache, ranking and building the
+GeoJSON in one go, without returning to the main thread in between, starts the
+parse ~135 ms sooner and puts the stations on the map ~0.2 s sooner, but the
+work then runs beside the first frame and makes it later. Limits fixed before
+measuring: first-frame median at most 20 ms later than M, and at most 2 more
+first frames over 450 ms. Builds: **P** = before #9; **M** = main before this
+work; **N** = one block; **N2** = N with the block at background thread
+priority; **F** = M plus the fixes that went in (see below), without the
+block. Dark map, Benzina Self on 12 Dec, Gasolio Self on 13 Dec, 20 runs per
+build, interleaved within each session (compare builds only inside a session:
+M itself moved between 410 and 451 ms). Median (min–max), ms:
+
+| Session | Build | First frame | > 450 ms | Cache parse starts | Data ready | Stations drawn |
+|---|---|---|---|---|---|---|
+| 12 Dec | P | 425 (364–654) | 4 | 303 (261–464) | 1071 (1005–1786) | 1546 (1476–2261) |
+| | M | 410 (387–473) | 4 | 257 (240–274) | 1041 (930–1171) | 1578 (1494–1750) |
+| | N | **468** (417–520) | **15** | 125 (112–150) | 854 (742–1005) | 1394 (1217–1893) |
+| 13 Dec, mobile data | M | 451 (406–479) | 10 | 278 (248–329) | 1124 (922–1431) | 1680 (1515–3326) |
+| | N2 | **474** (434–552) | **18** | 143 (126–192) | 883 (740–1172) | 1435 (1311–1732) |
+| 13 Dec, Wi-Fi | M | 412 (381–874) | 5 | 283 (236–567) | 1076 (900–1872) | 1630 (1388–2490) |
+| | F | 430.5 (375–846) | 5 | 265 (238–619) | 1052 (873–2211) | 1584 (1387–3191) |
+
+- N and N2 fail both limits, so the block is not in the app. N2's median
+  misses by only 2.5 ms, but N2 was slower than M in 17 of 20 pairs, by 41 ms
+  in the median pair.
+- F passes (+18.5 ms, same number of slow frames), though close to the
+  limit; slower than M in 13 of 20 pairs, by 11.5 ms in the median pair. It
+  brings no speed-up and none was intended: it is the ViewModel refactor, its
+  tests and two start-up fixes (a fuel picked before the cache is ready stays
+  picked; near-me order and radius are read when `NearMeViewModel` is created).
+- Not tried: starting the block only after the first frame.
 
 
 **Fuel choice.** The button on the right of the map shows the current choice

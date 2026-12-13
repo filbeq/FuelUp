@@ -312,7 +312,11 @@ small enough to be tested on a real phone before moving on.
   choice are hidden (not greyed); choice saved in SharedPreferences, read when
   `MapViewModel` is created (`startState`, not in its start-up coroutine), so
   the fuel button's first frame is the saved choice and the start-up ranks
-  prices once, for it (issue #11).
+  prices once, for it (issue #11). A fuel picked before the cache is ready
+  stays (issue #10): the start-up updates the state, never replaces it, and
+  ranks again for the new fuel. `MapViewModel` takes its stores, dispatcher
+  and scope in the constructor (built by `MapViewModel.Factory`), so
+  `MapViewModelTest` tests the ViewModel itself on the JVM.
 - Fuel selector (step 8.2): one floating button on the right of the map, under
   the gear or beside it (step 8.4; like Google Maps' map-type button), always showing the
   current choice ("Gasolio · Self"). It opens a modal bottom sheet: fuel chips,
@@ -539,7 +543,8 @@ small enough to be tested on a real phone before moving on.
     "near me" is open.
   - List in the station sheet when no station is selected: radius chips
     5/10/20 km (default 10 km: median ~40 stations, ≥ 3 in 99% of places,
-    measured), sort Price (default; "to verify" last) / Distance, both saved.
+    measured), sort Price (default; "to verify" last) / Distance, both saved
+    and read when `NearMeViewModel` is created, like the fuel choice.
     Rows: class icon and words, price, brand, distance as the crow flies
     (whole km when the fix is worse than 500 m), motorway badge, report age.
     A row selects the station and shows it (the sheet is lowered first, so
@@ -649,9 +654,12 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   frame ~0.47 s, stations drawn ~1.63 s (medians). Critical path: cache parse
   0.38 s + ranking 0.3 s + MapLibre's GeoJSON clustering 0.37 s, plus ~0.2 s
   before the parse starts (`MapViewModel.init` hops back to the busy main
-  thread between its IO steps). Candidates, not done: one background block
-  in `init`; search index after the stations are drawn; faster or cached
-  ranking.
+  thread between its IO steps). One background block in `init` was tried and
+  left out (issue #10): stations ~0.2 s sooner, but the first frame 58 ms
+  later, and still 22.5 ms later at background thread priority (limit: 20 ms;
+  numbers in DEVELOPMENT.md). Don't redo it as is. Candidates, not done: start
+  that block after the first frame; search index after the stations are drawn;
+  faster or cached ranking.
 - **Publishing prep**:
   - **Name and package stay** (owner's decision, 2026-12-12): "FuelUp" and
     `io.github.filbeq.fuelup` (applicationId and Kotlin package) on the Play
