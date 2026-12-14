@@ -569,7 +569,7 @@ small enough to be tested on a real phone before moving on.
   (`StationLayers.fromPrice`).
 - No analytics, no tracking, no personal data collected.
 
-## Status (2026-10-08)
+## Status (2026-12-14)
 
 Steps 1–7 are done, committed and pushed; CI green. The app is in daily
 personal use on the test phone. Done in step 8 so far:
@@ -625,7 +625,20 @@ Same day GitHub dropped every scheduled publish run after 00:58 UTC: the app
 rightly showed "Aggiornamento in ritardo" at 14:28; needs a manual run of
 "Publish fuel data" (Actions tab).
 
-Next: the rest of step 8 (see the backlog below).
+Release 0.3.1 (2026-12-13): start-up fixes (issues #9, #10, #11), shorter
+pill texts, a failed check explained in Settings; #12 closed as not planned.
+Tag `v0.3.1`, GitHub pre-release by the workflow, same certificate
+(`a518a687…`). On 2026-12-14 the published APK was installed with
+`adb install -r` over the owner's 0.3.0: an update (firstInstallTime kept);
+favourites, fuel choice, theme, map style, language, near-me radius/sort and
+cached prices kept (same screens before and after). Release checklist passed,
+no crash. Not tested: first start without cache (would clear the owner's
+data), permission request (already granted), compass (adb can't rotate the
+map). Offline start was tested with mobile data off (Wi-Fi was already off),
+not airplane mode. Found, both already in 0.3.0: see "Open issues".
+
+Milestones: 0.4.0 (#7, #13, #14), 0.5.0 (#8). Next: 0.4.0 and the rest of
+step 8 (see the backlog below).
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -633,15 +646,22 @@ MIMIT answers only Italian IPs since 16 Oct 2026. Done: cleaning ported to
 `android/core` (identical to the Python pipeline on 182 archive days), the
 `fuel-data` CLI, direct MIMIT download in the app with the published copy as
 fallback, data source in Settings (checked on the phone in light/dark theme,
-portrait/landscape), lean CI/CD (see "Pipeline"), docs. Left over, not
-blocking: the "MIMIT gave no answer" note and
-airplane-mode → offline on a device (unit-tested only; the note needs a
-non-Italian network), and the MIMIT email (owner). Mobile data: measured
+portrait/landscape), lean CI/CD (see "Pipeline"), docs. Offline on a device:
+checked with 0.3.1. Left over, not blocking: the "MIMIT gave no answer" note
+on a non-Italian network (unit-tested only), and the MIMIT email (owner). Mobile data: measured
 2026-12-12 (DEVELOPMENT.md "Performance"). Summary:
 https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
+- With no connection at all, "Update data now" says "Nessuna connessione" but
+  also shows the note that the Ministry only answers from Italy and prices
+  come from FuelUp's copy: wrong there. Cause: any failed connection to MIMIT
+  sets `StationRepository.mimitUnreachable`, also when the copy is
+  unreachable too. Gone after the next successful check.
+- A station selected in landscape (centred beside the side panel) can be off
+  screen after rotating to portrait: the camera keeps its centre. The sheet
+  still shows the station.
 - "Refused once, the system will ask again" permission path is untested on a
   device: on the test phone a single refusal was already final (USER_FIXED
   flag left by earlier grant/revoke tests). The "refused for good" path and
