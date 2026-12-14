@@ -446,7 +446,9 @@ small enough to be tested on a real phone before moving on.
   also when both have the same date); else MIMIT's two CSVs (7.5 MB, date
   checked first via `Range: bytes=0-63`) cleaned on the phone by
   `android/core` with the same safety checks, when newer than cache and copy;
-  else the copy if newer than the cache. Any network, no Wi-Fi-only setting.
+  else the copy if newer than the cache. If either fails (no answer, empty or
+  wrong file), the other is tried, each at most once (issue #18). Any network,
+  no Wi-Fi-only setting.
   Settings → Data shows the source ("Fonte: scaricati dal Ministero (MIMIT)" /
   "copia pubblicata da FuelUp") and a note when MIMIT gave no answer; About
   explains both. Cost of a direct refresh: ~7–12 s, 2.6 s of it cleaning,
@@ -637,8 +639,13 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#16), 0.5.0 (#8). Next: 0.4.0 and the rest of
-step 8 (see the backlog below).
+Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #17,
+#15, #16, #19; and the rest of step 8 (see the backlog below). User-visible
+changes go in `release-notes/0.4.0.md`.
+
+Done for 0.4.0: #18 (2026-12-14), MIMIT as fallback when the published copy
+fails, and no more crash on an impossible data date. Checked on the phone with
+the test server (each failure, and the real MIMIT over Wi-Fi).
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -728,6 +735,10 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 - `gh` is installed and logged in as filbeq (scopes `repo`, `workflow`):
   start workflows (`gh workflow run`), watch them (`gh run watch`) and read
   full logs (`gh run view --log`) from here.
+- Phone tests that download data run on Wi-Fi only: check `settings get global
+  wifi_on` first and ask the owner if it is off.
+- Failed downloads are tested with `android/tools/test-server.py` and a debug
+  build pointed at it (DEVELOPMENT.md "Testing failed downloads").
 - App settings live in `shared_prefs/settings.xml`; edit them for tests with
   `adb shell "run-as io.github.filbeq.fuelup.debug sed -i '…' shared_prefs/settings.xml"`
   (quote the whole command, or the device shell treats `<` as a redirect).

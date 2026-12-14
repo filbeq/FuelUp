@@ -309,16 +309,21 @@ GitHub.
    limit); no cache → always.
 2. **Published copy first:** fetch its `meta.json` (≈400 bytes). If it holds
    the newest possible date, download it (if date or checksum differ from the
-   cache). Same date on both sides → always this one, it's smaller.
+   cache) and stop there.
 3. **Else MIMIT:** read only the first line of the prices file
    (`Range: bytes=0-63`, `Estrazione del YYYY-MM-DD`, 0.3–0.4 s). If MIMIT's
    date is newer than both the cache and the published copy, download both
    files, clean them (same safety checks as the publish workflow: a
    suspicious file is refused), and write `stations.json` + `meta.json` as
    if downloaded.
-4. **Else the published copy** if it is newer than the cache (MIMIT gave no
-   answer, as from abroad, or its files failed the checks).
-5. Every download is checked (size, SHA-256, schema version, date) and parsed
+   Same date on both sides → the copy, it's smaller.
+4. **If one fails, the other** (issue #18), when it is newer than the cache:
+   the copy if MIMIT gave no answer (as from abroad) or its files failed the
+   checks; MIMIT if the copy couldn't be downloaded or failed its checks, at
+   step 2 as well as at step 3. Each source is downloaded at most once per
+   refresh. GitHub's CDN did serve an empty `stations.json` with HTTP 200 (14 Dec
+   2026, from one location only, a day after the deploy).
+5. A copy older than the cache is never downloaded. Every download is checked (size, SHA-256, schema version, date) and parsed
    before it replaces the cache (`files/data/` in the app's private storage),
    so a bad download never breaks what the app has. A `schemaVersion` the app
    doesn't know → keep the cache and ask the user to update the app.
@@ -328,7 +333,10 @@ copy) and when a server last answered (`last_meta_check`). Settings → Data
 shows the source ("Fonte: scaricati dal Ministero (MIMIT)" / "Fonte: copia
 pubblicata da FuelUp"), plus a note when MIMIT gave no answer in this session
 ("The Ministry only answers connections from Italy…"). About explains both
-sources. The outcome shown is "offline" only when neither source answered.
+sources. When nothing could be downloaded, the outcome is "offline" if neither
+source answered or the connection broke off during a download, "failed" if a
+server's answer was the problem (HTTP error, empty or wrong file), and "up to
+date" only if no newer prices were seen.
 
 **Users abroad.** Foreign tourists in Italy on their home SIM (roaming usually
 exits through the home country), VPN users and Italians on foreign Wi-Fi reach
