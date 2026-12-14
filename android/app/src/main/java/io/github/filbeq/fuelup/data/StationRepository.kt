@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 
@@ -115,7 +116,7 @@ class StationRepository(
         // 1. The published copy, if it already has the newest possible date.
         val pages = checkPages(now)
         val published = (pages as? PagesCheck.Found)?.meta
-        val publishedDate = published?.let { LocalDate.parse(it.dataDate) }
+        val publishedDate = (pages as? PagesCheck.Found)?.date
         if (published != null && !publishedDate!!.isBefore(RefreshPolicy.newestPossibleDataDate(now))) {
             return if (RefreshPolicy.needsDownload(current?.meta, published)) {
                 downloadPages(published, (pages as PagesCheck.Found).bytes)
@@ -144,7 +145,7 @@ class StationRepository(
     }
 
     private sealed interface PagesCheck {
-        class Found(val meta: Meta, val bytes: ByteArray) : PagesCheck
+        class Found(val meta: Meta, val date: LocalDate, val bytes: ByteArray) : PagesCheck
         data object UpdateRequired : PagesCheck
         data object Offline : PagesCheck
         data object Failed : PagesCheck
@@ -160,9 +161,11 @@ class StationRepository(
         if (published.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
             PagesCheck.UpdateRequired
         } else {
-            PagesCheck.Found(published, metaBytes)
+            PagesCheck.Found(published, LocalDate.parse(published.dataDate), metaBytes)
         }
     } catch (e: ServerException) {
+        PagesCheck.Failed
+    } catch (e: DateTimeException) { // a date that doesn't exist
         PagesCheck.Failed
     } catch (e: IllegalArgumentException) { // malformed JSON (SerializationException)
         PagesCheck.Failed
@@ -256,7 +259,11 @@ class StationRepository(
             String(buffer, 0, n, Charsets.UTF_8)
         }
         val match = MIMIT_DATE.find(head.lineSequence().first()) ?: throw FormatError("unexpected first line")
-        return LocalDate.parse(match.groupValues[1])
+        return try {
+            LocalDate.parse(match.groupValues[1])
+        } catch (e: DateTimeException) {
+            throw FormatError("invalid extraction date: ${match.groupValues[1]}")
+        }
     }
 
     /** Saves [url] to [file]; returns its size. */

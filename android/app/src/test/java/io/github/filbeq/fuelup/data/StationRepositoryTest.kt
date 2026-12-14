@@ -365,6 +365,33 @@ class StationRepositoryTest {
         assertEquals(DataOrigin.PAGES, repo.loadCached()!!.origin)
     }
 
+    // --- failures of the published copy (issue #18) ---
+
+    @Test
+    fun impossibleDateInMetaJsonCountsAsAFailedCopy() {
+        val repo = repository()
+        repo.refresh(null)
+        now = Instant.parse("2026-10-02T08:00:00Z")
+        val next = dataset("2026-10-01")
+        server.publish(next.copy(meta = String(next.meta).replace("\"2026-10-01\"", "\"2026-13-45\"").toByteArray()))
+
+        assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached()))
+        assertEquals("2026-09-30", repo.loadCached()!!.meta.dataDate)
+
+        server.mimit = mimitFiles("2026-10-01")
+        val result = repo.refresh(repo.loadCached(), force = true)
+        assertEquals(DataOrigin.MIMIT, (result as RefreshResult.Updated).snapshot.origin)
+    }
+
+    @Test
+    fun impossibleDateFromMimitFallsBackToPublishedCopy() {
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        val (prices, stations) = mimitFiles("2026-10-02")
+        server.mimit = prices.replace("Estrazione del 2026-10-02", "Estrazione del 2026-13-45") to stations
+        val result = repository().refresh(null)
+        assertEquals(DataOrigin.PAGES, (result as RefreshResult.Updated).snapshot.origin)
+    }
+
     // --- helpers ---
 
     data class Dataset(val meta: ByteArray, val stations: ByteArray)
