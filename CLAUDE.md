@@ -635,9 +635,9 @@ cached prices kept (same screens before and after). Release checklist passed,
 no crash. Not tested: first start without cache (would clear the owner's
 data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
-not airplane mode. Found, both already in 0.3.0: see "Open issues".
+not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13, #14), 0.5.0 (#8). Next: 0.4.0 and the rest of
+Milestones: 0.4.0 (#7, #13–#16), 0.5.0 (#8). Next: 0.4.0 and the rest of
 step 8 (see the backlog below).
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
@@ -654,12 +654,12 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- With no connection at all, "Update data now" says "Nessuna connessione" but
+- (#15) With no connection at all, "Update data now" says "Nessuna connessione" but
   also shows the note that the Ministry only answers from Italy and prices
   come from FuelUp's copy: wrong there. Cause: any failed connection to MIMIT
   sets `StationRepository.mimitUnreachable`, also when the copy is
   unreachable too. Gone after the next successful check.
-- A station selected in landscape (centred beside the side panel) can be off
+- (#16) A station selected in landscape (centred beside the side panel) can be off
   screen after rotating to portrait: the camera keeps its centre. The sheet
   still shows the station.
 - "Refused once, the system will ask again" permission path is untested on a
