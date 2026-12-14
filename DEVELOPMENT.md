@@ -420,6 +420,28 @@ itself. After changing the JSON format, run
 `./gradlew :core:test -PupdateAppFixture` and commit the result (CI and the
 publish workflow fail until you do; see *Continuous integration*).
 
+### Testing failed downloads
+
+`android/tools/test-server.py` plays both data sources on the PC, with failures
+chosen while it runs (an empty file, a wrong checksum, no answer…). Only a
+debug build made for it uses it; every other build has the real addresses built
+in, and only debug builds allow plain HTTP, to 127.0.0.1. From `android/`:
+
+```bash
+# real files, once: MIMIT's CSVs in data/, the copy built from them in out/
+./gradlew :cli:installDist && cli/build/install/fuel-data/bin/fuel-data
+tools/test-server.py --mimit data --copy out     # leave it running
+adb reverse tcp:8099 tcp:8099                    # the phone reaches the PC over USB
+./gradlew :app:installDebug -PpagesUrl=http://127.0.0.1:8099/ -PmimitUrl=http://127.0.0.1:8099/mimit/
+
+curl 'http://127.0.0.1:8099/set?copy=empty&mimit=silent'   # change the behaviour
+```
+
+The modes are listed at the top of the script. Without `-PmimitUrl` the app
+uses the real MIMIT. The server prints every request, so a file downloaded twice
+shows. When done: `adb reverse --remove tcp:8099` and a plain
+`./gradlew :app:installDebug`.
+
 ### Performance (measured)
 
 Debug build on a Redmi Note 9 Pro (Android 11), 21.5k stations, 1 Oct 2026.

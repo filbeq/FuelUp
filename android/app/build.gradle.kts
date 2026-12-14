@@ -48,6 +48,9 @@ android {
         targetSdk = 36
         versionName = appVersionName
         versionCode = versionCodeOf(appVersionName)
+        // Other addresses for the data, in debug builds only (see below).
+        buildConfigField("String", "TEST_PAGES_URL", "\"\"")
+        buildConfigField("String", "TEST_MIMIT_URL", "\"\"")
     }
 
     signingConfigs {
@@ -72,6 +75,10 @@ android {
             // "x86_64" here.
             ndk { abiFilters += "arm64-v8a" }
             buildConfigField("boolean", "PERF_LOG", "true")
+            // -PpagesUrl=http://127.0.0.1:8099/ -PmimitUrl=...: download from the
+            // test server on the PC (DEVELOPMENT.md "Testing failed downloads").
+            buildConfigField("String", "TEST_PAGES_URL", "\"${providers.gradleProperty("pagesUrl").getOrElse("")}\"")
+            buildConfigField("String", "TEST_MIMIT_URL", "\"${providers.gradleProperty("mimitUrl").getOrElse("")}\"")
         }
         release {
             // R8: removes unused code (incl. the debug-only branches behind
