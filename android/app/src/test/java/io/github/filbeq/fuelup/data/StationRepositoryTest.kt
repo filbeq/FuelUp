@@ -13,6 +13,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.time.Instant
@@ -392,6 +393,214 @@ class StationRepositoryTest {
         assertEquals(DataOrigin.PAGES, (result as RefreshResult.Updated).snapshot.origin)
     }
 
+    /** Each way the published stations.json can be unusable, and the error it gives when MIMIT can't help. */
+    private val brokenStations: List<Triple<String, (Dataset) -> Unit, RefreshResult>> = listOf(
+        Triple("no connection", { server.publish(it); server.stationsFailure = IOException("reset") }, RefreshResult.Offline),
+        Triple("timeout", { server.publish(it); server.stationsFailure = SocketTimeoutException("read") }, RefreshResult.Offline),
+        Triple("cut short", { server.publish(it); server.cutStations = true }, RefreshResult.Offline),
+        Triple("HTTP 500", { server.publish(it); server.stationsFailure = ServerException(500) }, RefreshResult.Failed),
+        // As GitHub's CDN really answered on 14 Dec 2026: HTTP 200, no bytes.
+        Triple("empty", { server.publish(it.copy(stations = ByteArray(0))) }, RefreshResult.Failed),
+        Triple("half, without an error", { server.publish(it.copy(stations = it.stations.copyOf(it.stations.size / 2))) }, RefreshResult.Failed),
+        Triple("wrong checksum", { server.publish(it.copy(stations = it.stations.copyOf().also { b -> b[10] = 88 })) }, RefreshResult.Failed),
+        Triple("not JSON", { server.publish(withStations(it, "<html>".toByteArray())) }, RefreshResult.Failed),
+        Triple("another date", { d -> server.publish(withStations(d) { it.replace(Regex("\"dataDate\":\"[0-9-]+\""), "\"dataDate\":\"2026-09-01\"") }) }, RefreshResult.Failed),
+        Triple("unknown schema", { d -> server.publish(withStations(d) { it.replaceFirst("\"schemaVersion\":1", "\"schemaVersion\":2") }) }, RefreshResult.UpdateRequired),
+    )
+
+    /** A repository with 30/09 cached, two days later, and [break_] applied to the copy of [date]. */
+    private fun cachedThenBroken(date: String, break_: (Dataset) -> Unit): StationRepository {
+        dir.deleteRecursively()
+        server = FakeServer()
+        server.publish(dataset("2026-09-30"))
+        now = Instant.parse("2026-10-01T08:00:00Z")
+        val repo = repository()
+        repo.refresh(null)
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        break_(dataset(date))
+        server.requests.clear()
+        return repo
+    }
+
+    private fun cacheFiles() = listOf("stations.json", "meta.json", "origin").associateWith { sha256(File(dir, it).readBytes()) }
+
+    private fun assertNoTemporaryFiles(what: String) =
+        assertEquals(what, emptyList<String>(), dir.list()!!.filter { "tmp" in it })
+
+    @Test
+    fun brokenStationsJsonWithTheNewestDateFallsBackToMimit() {
+        for ((what, break_, _) in brokenStations) {
+            val repo = cachedThenBroken("2026-10-02", break_)
+            server.mimit = mimitFiles("2026-10-02")
+
+            val result = repo.refresh(repo.loadCached())
+
+            assertEquals(what, DataOrigin.MIMIT, (result as? RefreshResult.Updated)?.snapshot?.origin)
+            assertEquals(what, "2026-10-02", repo.loadCached()!!.meta.dataDate)
+            // Each file asked once.
+            assertEquals(
+                what,
+                listOf("meta.json", "stations.json", "$MIMIT_PRICES (start)", MIMIT_PRICES, MIMIT_STATIONS),
+                server.requests,
+            )
+            assertNoTemporaryFiles(what)
+        }
+    }
+
+    /** Between midnight and the morning publication both sources have the same, older date. */
+    @Test
+    fun brokenStationsJsonWithMimitsSameOlderDateFallsBackToMimit() {
+        for ((what, break_, _) in brokenStations) {
+            val repo = cachedThenBroken("2026-10-01", break_)
+            server.mimit = mimitFiles("2026-10-01")
+
+            val result = repo.refresh(repo.loadCached())
+
+            assertEquals(what, DataOrigin.MIMIT, (result as? RefreshResult.Updated)?.snapshot?.origin)
+            assertEquals(
+                what,
+                listOf("meta.json", "$MIMIT_PRICES (start)", "stations.json", MIMIT_PRICES, MIMIT_STATIONS),
+                server.requests,
+            )
+            assertNoTemporaryFiles(what)
+        }
+    }
+
+    @Test
+    fun brokenStationsJsonOnFirstLaunchFallsBackToMimit() {
+        server.publish(dataset("2026-09-30").copy(stations = ByteArray(0)))
+        server.mimit = mimitFiles("2026-09-30")
+        val repo = repository()
+        assertEquals(DataOrigin.MIMIT, (repo.refresh(null) as RefreshResult.Updated).snapshot.origin)
+        assertNotNull(repo.loadCached())
+    }
+
+    @Test
+    fun brokenStationsJsonAndMimitNotAnsweringKeepsTheCache() {
+        for ((what, break_, expected) in brokenStations) {
+            val repo = cachedThenBroken("2026-10-02", break_)
+            val before = cacheFiles()
+            assertEquals(what, expected, repo.refresh(repo.loadCached()))
+            assertEquals(what, before, cacheFiles())
+            assertNotNull(what, repo.loadCached())
+            assertEquals(what, true, repo.mimitUnreachable)
+            assertEquals(what, listOf("meta.json", "stations.json", "$MIMIT_PRICES (start)"), server.requests)
+            assertNoTemporaryFiles(what)
+        }
+    }
+
+    @Test
+    fun brokenStationsJsonAndBrokenMimitKeepsTheCache() {
+        for ((what, break_, alone) in brokenStations) {
+            // MIMIT answered, so it's never "offline".
+            val expected = if (alone == RefreshResult.UpdateRequired) alone else RefreshResult.Failed
+            val mimitProblems = listOf<() -> Unit>(
+                { server.mimitFailure = ServerException(503) },
+                { server.mimit = mimitFiles("2026-10-02").let { (prices, _) -> prices to "" } },
+                { server.mimit = mimitFiles("2026-10-02").let { (prices, stations) -> prices to stations.replace("Bandiera", "Marchio") } },
+                // Nothing newer than the cache there.
+                { server.mimit = mimitFiles("2026-09-30") },
+            )
+            for ((i, problem) in mimitProblems.withIndex()) {
+                val repo = cachedThenBroken("2026-10-02", break_)
+                problem()
+                val before = cacheFiles()
+                assertEquals("$what, MIMIT problem $i", expected, repo.refresh(repo.loadCached()))
+                assertEquals("$what, MIMIT problem $i", before, cacheFiles())
+                assertEquals("$what, MIMIT problem $i", server.requests.distinct(), server.requests)
+                assertNoTemporaryFiles("$what, MIMIT problem $i")
+            }
+        }
+    }
+
+    @Test
+    fun brokenMetaJsonFallsBackToMimit() {
+        val good = dataset("2026-10-02")
+        val broken = listOf<Pair<String, (Dataset) -> Unit>>(
+            "no connection" to { server.failure = IOException("no route to host") },
+            "timeout" to { server.failure = SocketTimeoutException("connect timed out") },
+            "HTTP 500" to { server.failure = ServerException(500) },
+            "empty" to { server.publish(good.copy(meta = ByteArray(0))) },
+            "cut short" to { server.publish(good.copy(meta = good.meta.copyOf(60))) },
+            "not JSON" to { server.publish(good.copy(meta = "<html>".toByteArray())) },
+            "impossible date" to { server.publish(good.copy(meta = String(good.meta).replace("2026-10-02\"", "2026-13-45\"").toByteArray())) },
+            "unknown schema" to { server.publish(dataset("2026-10-02", schemaVersion = 2)) },
+            "older date" to { server.publish(dataset("2026-09-29")) },
+        )
+        for ((what, break_) in broken) {
+            val repo = cachedThenBroken("2026-10-02", break_)
+            server.mimit = mimitFiles("2026-10-02")
+            val result = repo.refresh(repo.loadCached())
+            assertEquals(what, DataOrigin.MIMIT, (result as? RefreshResult.Updated)?.snapshot?.origin)
+            assertEquals(what, listOf("meta.json", "$MIMIT_PRICES (start)", MIMIT_PRICES, MIMIT_STATIONS), server.requests)
+        }
+    }
+
+    @Test
+    fun mimitAndThenTheCopyFailingTriesEachOnce() {
+        val repo = cachedThenBroken("2026-10-01") { server.publish(it.copy(stations = ByteArray(0))) }
+        server.mimit = mimitFiles("2026-10-02").let { (prices, _) -> prices to "" }
+        val before = cacheFiles()
+
+        assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached()))
+        assertEquals(
+            listOf("meta.json", "$MIMIT_PRICES (start)", MIMIT_PRICES, MIMIT_STATIONS, "stations.json"),
+            server.requests,
+        )
+        assertEquals(before, cacheFiles())
+    }
+
+    /** Newer prices exist: never "already up to date". */
+    @Test
+    fun connectionLostDuringTheMimitDownloadIsOffline() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        server.mimitFilesFailure = IOException("unexpected end of stream")
+        val before = cacheFiles()
+
+        assertEquals(RefreshResult.Offline, repo.refresh(repo.loadCached()))
+        assertEquals(false, repo.mimitUnreachable)
+        assertEquals(before, cacheFiles())
+    }
+
+    @Test
+    fun connectionLostDuringTheMimitDownloadUsesANewerCopy() {
+        val repo = cachedThenBroken("2026-10-01") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        server.mimitFilesFailure = IOException("unexpected end of stream")
+        val result = repo.refresh(repo.loadCached())
+        assertEquals("2026-10-01", (result as RefreshResult.Updated).snapshot.meta.dataDate)
+        assertEquals(DataOrigin.PAGES, result.snapshot.origin)
+    }
+
+    @Test
+    fun copyOlderThanTheCacheIsNeverDownloaded() {
+        val repo = repository()
+        server.publish(dataset("2026-10-01")) // newer than expected at [now]
+        repo.refresh(null)
+        server.publish(dataset("2026-09-30"))
+        server.requests.clear()
+
+        assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached(), manual = true))
+        assertEquals("2026-10-01", repo.loadCached()!!.meta.dataDate)
+        assertEquals(listOf("meta.json"), server.requests)
+    }
+
+    @Test
+    fun brokenFileRepublishedForTheSameDateKeepsTheCache() {
+        val repo = repository()
+        repo.refresh(null)
+        val before = cacheFiles()
+        server.publish(republished(dataset("2026-09-30")).copy(stations = ByteArray(0)))
+        server.mimit = mimitFiles("2026-09-30")
+        server.requests.clear()
+
+        assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached(), manual = true))
+        assertEquals(before, cacheFiles())
+        // MIMIT has the same date as the cache: only its date is asked.
+        assertEquals(listOf("meta.json", "stations.json", "$MIMIT_PRICES (start)"), server.requests)
+    }
+
     // --- helpers ---
 
     data class Dataset(val meta: ByteArray, val stations: ByteArray)
@@ -407,8 +616,13 @@ class StationRepositoryTest {
     }
 
     /** The same data published again with a different file (e.g. after a pipeline fix). */
-    private fun republished(dataset: Dataset): Dataset {
-        val stations = dataset.stations + "\n".toByteArray()
+    private fun republished(dataset: Dataset) = withStations(dataset, dataset.stations + "\n".toByteArray())
+
+    private fun withStations(dataset: Dataset, change: (String) -> String) =
+        withStations(dataset, change(String(dataset.stations)).toByteArray())
+
+    /** [dataset] with another stations.json and the size and checksum that match it. */
+    private fun withStations(dataset: Dataset, stations: ByteArray): Dataset {
         val meta = String(dataset.meta)
             .replace(Regex("\"bytes\":\\d+"), "\"bytes\":${stations.size}")
             .replace(Regex("\"sha256\":\"[0-9a-f]+\""), "\"sha256\":\"${sha256(stations)}\"")
@@ -445,6 +659,12 @@ class StationRepositoryTest {
         val requests = mutableListOf<String>()
         /** GitHub Pages failure. */
         var failure: IOException? = null
+        /** Failure of the published stations.json only. */
+        var stationsFailure: IOException? = null
+        /** The connection breaks halfway through the published stations.json. */
+        var cutStations = false
+        /** Failure of MIMIT's whole files; its date still answers. */
+        var mimitFilesFailure: IOException? = null
         /** MIMIT failure; by default MIMIT doesn't answer (as from GitHub's machines). */
         var mimitFailure: IOException? = SocketTimeoutException("connect timed out")
         var honourRange = true
@@ -462,6 +682,11 @@ class StationRepositoryTest {
             mimitFailure?.let { throw it }
             return mimitFile(name).copyOf(bytes).inputStream()
         }
+
+        private fun cutInHalf(file: ByteArray): InputStream =
+            SequenceInputStream(file.copyOf(file.size / 2).inputStream(), object : InputStream() {
+                override fun read(): Int = throw IOException("unexpected end of stream")
+            })
 
         private fun mimitFile(name: String): ByteArray {
             val (prices, stations) = mimit ?: throw ServerException(404)
@@ -483,11 +708,15 @@ class StationRepositoryTest {
                 } else {
                     name
                 }
-                mimitFailure?.let { throw it }
+                (mimitFailure ?: mimitFilesFailure)?.let { throw it }
                 return mimitFile(name).inputStream()
             }
             requests += name
             failure?.let { throw it }
+            if (name == "stations.json") {
+                stationsFailure?.let { throw it }
+                if (cutStations) return cutInHalf(files.getValue(name))
+            }
             return (files[name] ?: throw ServerException(404)).inputStream()
         }
     }

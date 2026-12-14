@@ -42,9 +42,10 @@ sealed interface RefreshResult {
  *   MIMIT has (1.5 MB compressed);
  * - otherwise MIMIT's two CSV files (7.5 MB, not compressed), cleaned on the
  *   phone by the same code that builds the published copy (`:core`), with the
- *   same safety checks. If that fails (no answer from outside Italy, a format
- *   change, data that fails the checks), the published copy is used when it
- *   is newer than the cache.
+ *   same safety checks.
+ * If one fails (no answer from outside Italy, a broken file, data that fails
+ * the checks), the other is tried when it is newer than the cache. Each is
+ * downloaded at most once per refresh.
  *
  * Files: `meta.json` + `stations.json` (the cache, always consistent with each
  * other), `origin` (where they came from) and `last_meta_check` (when a server
@@ -113,36 +114,55 @@ class StationRepository(
         }
         dir.mkdirs()
 
-        // 1. The published copy, if it already has the newest possible date.
         val pages = checkPages(now)
-        val published = (pages as? PagesCheck.Found)?.meta
-        val publishedDate = (pages as? PagesCheck.Found)?.date
-        if (published != null && !publishedDate!!.isBefore(RefreshPolicy.newestPossibleDataDate(now))) {
-            return if (RefreshPolicy.needsDownload(current?.meta, published)) {
-                downloadPages(published, (pages as PagesCheck.Found).bytes)
-            } else {
-                RefreshResult.UpToDate
-            }
+        val copy = pages as? PagesCheck.Found
+        val failures = mutableListOf<RefreshResult>()
+
+        // 1. The published copy, if it already has the newest possible date. MIMIT
+        // isn't asked, unless the copy can't be downloaded or fails its checks.
+        if (copy != null && !copy.date.isBefore(RefreshPolicy.newestPossibleDataDate(now))) {
+            val older = current != null && copy.date.isBefore(current.dataDate)
+            if (older || !RefreshPolicy.needsDownload(current?.meta, copy.meta)) return RefreshResult.UpToDate
+            val result = downloadPages(copy)
+            if (result is RefreshResult.Updated) return result
+            failures += result
         }
 
-        // 2. MIMIT directly, when it has something newer than the cache and the published copy.
-        val direct = refreshFromMimit(current, publishedDate, now)
-        if (direct is DirectResult.Done) return direct.result
-
-        // 3. Otherwise the published copy, if newer than the cache.
-        if (published != null && (current == null || publishedDate!!.isAfter(current.dataDate))) {
-            return downloadPages(published, (pages as PagesCheck.Found).bytes)
+        // 2. What is newer than the cache and not tried yet: the newest date first;
+        // on the same date the copy, which is smaller (the sort keeps this order).
+        val mimit = checkMimit(now)
+        val newerCopy = copy?.takeIf { failures.isEmpty() && isNewer(it.date, current) }
+        val newerMimit = (mimit as? MimitCheck.Found)?.takeIf { isNewer(it.date, current) }
+        val downloads = listOfNotNull(
+            newerCopy?.let { it.date to { downloadPages(it) } },
+            newerMimit?.let { it.date to { downloadMimit(current) } },
+        ).sortedByDescending { (date, _) -> date }
+        for ((_, download) in downloads) {
+            val result = download()
+            if (result is RefreshResult.Updated) return result
+            failures += result
         }
+
+        // 3. Nothing downloaded.
         return when {
-            pages == PagesCheck.UpdateRequired -> RefreshResult.UpdateRequired
-            direct == DirectResult.NothingNewer -> RefreshResult.UpToDate
-            direct == DirectResult.Failed -> RefreshResult.Failed
+            pages == PagesCheck.UpdateRequired || RefreshResult.UpdateRequired in failures -> RefreshResult.UpdateRequired
+            failures.isNotEmpty() -> {
+                // Newer prices exist, but couldn't be had: offline if the connection broke
+                // off, unless a server's answer was the problem or MIMIT still answers.
+                val answered = RefreshResult.Failed in failures || pages == PagesCheck.Failed ||
+                    mimit == MimitCheck.Failed || (mimit is MimitCheck.Found && newerMimit == null)
+                if (answered) RefreshResult.Failed else RefreshResult.Offline
+            }
+            mimit is MimitCheck.Found -> RefreshResult.UpToDate
+            mimit == MimitCheck.Failed -> RefreshResult.Failed
             // MIMIT unreachable (e.g. from abroad): offline only if GitHub didn't answer either.
             pages == PagesCheck.Offline -> RefreshResult.Offline
             pages == PagesCheck.Failed -> RefreshResult.Failed
             else -> RefreshResult.UpToDate
         }
     }
+
+    private fun isNewer(date: LocalDate, current: Snapshot?) = current == null || date.isAfter(current.dataDate)
 
     private sealed interface PagesCheck {
         class Found(val meta: Meta, val date: LocalDate, val bytes: ByteArray) : PagesCheck
@@ -173,30 +193,40 @@ class StationRepository(
         PagesCheck.Offline
     }
 
-    private sealed interface DirectResult {
-        class Done(val result: RefreshResult) : DirectResult
-        /** MIMIT has nothing newer than the cache or the published copy. */
-        data object NothingNewer : DirectResult
+    private sealed interface MimitCheck {
+        class Found(val date: LocalDate) : MimitCheck
         /** No answer (timeout, no connection). */
-        data object Unreachable : DirectResult
-        /** An answer, but not usable data (HTTP error, format change, failed checks). */
-        data object Failed : DirectResult
+        data object Unreachable : MimitCheck
+        /** An answer, but not a data date (HTTP error, format change). */
+        data object Failed : MimitCheck
     }
 
-    private fun refreshFromMimit(current: Snapshot?, publishedDate: LocalDate?, now: Instant): DirectResult {
+    /** MIMIT's data date. */
+    private fun checkMimit(now: Instant): MimitCheck = try {
+        val date = timed("check MIMIT date") { mimitDate() }
+        mimitUnreachable = false
+        lastCheckFile.writeText(now.toEpochMilli().toString())
+        MimitCheck.Found(date)
+    } catch (e: ServerException) {
+        mimitUnreachable = false // it answered
+        trace("MIMIT: $e", 0)
+        MimitCheck.Failed
+    } catch (e: FormatError) {
+        mimitUnreachable = false
+        trace("MIMIT format: ${e.message}", 0)
+        MimitCheck.Failed
+    } catch (e: IOException) {
+        mimitUnreachable = true
+        trace("MIMIT unreachable: $e", 0)
+        MimitCheck.Unreachable
+    }
+
+    /** Downloads MIMIT's two files, cleans them and replaces the cache, if they pass the checks. */
+    private fun downloadMimit(current: Snapshot?): RefreshResult {
         val pricesTmp = File(dir, "prices.csv.tmp")
         val stationsTmp = File(dir, "stations.csv.tmp")
         val outTmp = File(dir, "mimit.tmp")
-        var answered = false
         try {
-            val mimitDate = timed("check MIMIT date") { mimitDate() }
-            answered = true
-            mimitUnreachable = false
-            lastCheckFile.writeText(now.toEpochMilli().toString())
-            val newest = listOfNotNull(current?.dataDate, publishedDate).maxOrNull()
-            // Same date as the published copy: that one is smaller to download.
-            if (newest != null && !mimitDate.isAfter(newest)) return DirectResult.NothingNewer
-
             val pricesBytes = timed("download MIMIT prices") { download(mimitPricesUrl, pricesTmp) }
             val stationsBytes = timed("download MIMIT stations") { download(mimitStationsUrl, stationsTmp) }
             trace("MIMIT files: $pricesBytes + $stationsBytes bytes", 0)
@@ -216,29 +246,28 @@ class StationRepository(
             }
             val metaBytes = File(outTmp, DataSource.META_FILE).readBytes()
             val parsedMeta = metaBytes.inputStream().use(StationDataJson::parseMeta)
-            if (current != null && !meta.dataDate.isAfter(current.dataDate)) return DirectResult.NothingNewer
+            // Not the newer date the check saw (e.g. two servers out of step).
+            if (!isNewer(meta.dataDate, current)) return RefreshResult.Failed
 
             replace(File(outTmp, DataSource.STATIONS_FILE), stationsFile)
             writeOrigin(DataOrigin.MIMIT)
             replace(File(outTmp, DataSource.META_FILE), metaFile)
-            return DirectResult.Done(RefreshResult.Updated(Snapshot(parsedMeta, stations, DataOrigin.MIMIT)))
+            return RefreshResult.Updated(Snapshot(parsedMeta, stations, DataOrigin.MIMIT))
         } catch (e: ServerException) {
-            mimitUnreachable = false // it answered
             trace("MIMIT: $e", 0)
-            return DirectResult.Failed
+            return RefreshResult.Failed
         } catch (e: FormatError) {
             trace("MIMIT format: ${e.message}", 0)
-            return DirectResult.Failed
+            return RefreshResult.Failed
         } catch (e: PipelineError) {
             trace("MIMIT data rejected: ${e.message}", 0)
-            return DirectResult.Failed
+            return RefreshResult.Failed
         } catch (e: IllegalArgumentException) { // our own output unreadable: never expected
             trace("MIMIT output unreadable: ${e.message}", 0)
-            return DirectResult.Failed
+            return RefreshResult.Failed
         } catch (e: IOException) {
-            if (!answered) mimitUnreachable = true
-            trace("MIMIT unreachable: $e", 0)
-            return DirectResult.Unreachable
+            trace("MIMIT connection lost: $e", 0)
+            return RefreshResult.Offline
         } finally {
             pricesTmp.delete()
             stationsTmp.delete()
@@ -271,8 +300,8 @@ class StationRepository(
         file.outputStream().use { input.copyTo(it, 64 * 1024) }
     }
 
-    private fun downloadPages(published: Meta, metaBytes: ByteArray): RefreshResult = try {
-        downloadStations(published, metaBytes)
+    private fun downloadPages(copy: PagesCheck.Found): RefreshResult = try {
+        downloadStations(copy.meta, copy.bytes)
     } catch (e: ServerException) {
         RefreshResult.Failed
     } catch (e: IOException) {
