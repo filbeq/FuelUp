@@ -445,7 +445,8 @@ adb reverse tcp:8099 tcp:8099                    # the phone reaches the PC over
 curl 'http://127.0.0.1:8099/set?copy=empty&mimit=silent'   # change the behaviour
 ```
 
-The modes are listed at the top of the script. Without `-PmimitUrl` the app
+The modes are listed at the top of the script. `delay=20` makes each data file
+wait 20 s, to try the app while the first download runs. Without `-PmimitUrl` the app
 uses the real MIMIT. The server prints every request, so a file downloaded twice
 shows. When done: `adb reverse --remove tcp:8099` and a plain
 `./gradlew :app:installDebug`.

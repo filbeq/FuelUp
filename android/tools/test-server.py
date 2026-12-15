@@ -12,6 +12,8 @@ and meta.json the CLI built from them. Change the behaviour while it runs:
 copy   ok | empty | sha | cut | 500 | baddate | schema | nometa
 mimit  ok | 500 | silent | cut | baddate
 copy_date, mimit_date   the data date each source claims (default: yesterday)
+delay  seconds (0-25) before each data file starts, so there is time to use the
+       app during a download; date checks stay fast. The app gives up after 30 s.
 
 Each data request is printed, so a download made twice shows. Python stdlib only.
 """
@@ -22,6 +24,7 @@ import json
 import pathlib
 import re
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
@@ -30,10 +33,11 @@ STATIONS = "anagrafica_impianti_attivi.csv"
 MODES = {
     "copy": {"ok", "empty", "sha", "cut", "500", "baddate", "schema", "nometa"},
     "mimit": {"ok", "500", "silent", "cut", "baddate"},
+    "delay": {str(seconds) for seconds in range(26)},
 }
 
 yesterday = str(datetime.date.today() - datetime.timedelta(days=1))
-state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday}
+state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday, "delay": "0"}
 
 
 def copy_files(folder):
@@ -80,6 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         meta, stations = copy_files(args.copy)
         if name == "meta.json":
             return self.close_silently() if mode == "nometa" else self.reply(meta)
+        time.sleep(int(state["delay"]))
         if mode == "500":
             return self.send_error(500)
         if mode == "empty":
@@ -99,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         body = re.sub(rb"^Estrazione del [0-9-]+", first_line, (args.mimit / name).read_bytes(), count=1)
         if start:
             return self.reply(body[: int(start.rsplit("-", 1)[1]) + 1], code=206)
+        time.sleep(int(state["delay"]))
         self.reply(body, cut=mode == "cut")
 
     def reply(self, body, code=200, cut=False):
