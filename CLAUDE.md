@@ -155,7 +155,9 @@ small enough to be tested on a real phone before moving on.
   assembleRelease` (unsigned, catches R8 failures). Contract: the `:core`
   golden test `BuildTest.outputMatchesTheAppFixture` (regenerate the app
   fixture with `./gradlew :core:test -PupdateAppFixture`); the publish build
-  runs it too.
+  runs it too. Code coverage (Kover, only with `-Pcoverage`, no thresholds):
+  `.github/workflows/coverage.yml`, on `v*` tags and by hand; see
+  DEVELOPMENT.md "Code coverage".
 
 ## Android app (/android)
 

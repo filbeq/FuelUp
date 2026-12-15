@@ -71,6 +71,43 @@ Run the same checks locally before pushing:
 (cd android && ./gradlew test lint assembleRelease)
 ```
 
+### Code coverage
+
+[Kover](https://github.com/Kotlin/kotlinx-kover) measures which lines and
+branches the unit tests run. There are no thresholds: it only reports.
+
+```sh
+cd android
+./gradlew -Pcoverage coverage      # runs the tests, writes all the reports
+python3 tools/coverage-summary.py  # optional: per-module and per-package table
+```
+
+| Report | HTML | XML |
+|---|---|---|
+| Merged (both below) | `android/build/reports/kover/htmlUnit/index.html` | `android/build/reports/kover/reportUnit.xml` |
+| `:core`, its own tests | `android/core/build/reports/kover/html/index.html` | `android/core/build/reports/kover/report.xml` |
+| `:app`, debug unit tests | `android/app/build/reports/kover/htmlDebug/index.html` | `android/app/build/reports/kover/reportDebug.xml` |
+
+`:cli` is left out (a thin wrapper without tests), and so are generated classes
+and the debug-only logging (list in `android/build.gradle.kts`). UI code is
+counted, and there are no UI tests, so `:app`'s total is low by nature: read
+the per-package numbers.
+
+Kover is applied only with `-Pcoverage`: normal tests, CI and release builds
+don't load it.
+
+On GitHub, [`coverage.yml`](.github/workflows/coverage.yml) does the same on
+release tags (`v*`), not on ordinary pushes. To start it by hand: Actions tab →
+**Coverage** → **Run workflow**, or
+
+```sh
+gh workflow run coverage.yml
+```
+
+The run's summary shows the table (lines % and branches %, with covered/total);
+the HTML and XML reports are its `coverage-reports` artifact, kept 14 days. The
+job has `continue-on-error`, so if it breaks the run stays green.
+
 ## Data publishing (GitHub Pages)
 
 The workflow [`.github/workflows/publish-data.yml`](.github/workflows/publish-data.yml)
