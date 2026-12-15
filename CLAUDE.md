@@ -520,8 +520,15 @@ small enough to be tested on a real phone before moving on.
   it), list minimised to its header. Nothing shown while locating, failures
   silent. After a last-known fix a fresh fix follows in the background: it
   updates position, list and search distances, and re-frames only if it moved
-  > 500 m (`Nearby.movedEnough`) and the user hasn't moved the map. Once per
+  > 500 m (`Nearby.movedEnough`) and the user hasn't moved the map (see
+  "Automatic camera moves"). Once per
   fresh start (not after rotation). Debug log: `launch fix` in FuelUpPerf.
+- Automatic camera moves (issue #17, `ui/map/AutoCamera.kt`, unit-tested): the
+  latest user action wins. A move made later than asked for (position found,
+  list measured when the first download ends, sheet settled) is dropped if the
+  user has moved the map (gesture, cluster tap) or picked another place since;
+  then "Search this area" shows. Location button and another radius ask again.
+  State saved across rotation. Any new non-immediate camera move must use it.
 - "Near me" (step 7):
   - Permission: asked only when the my-location button (a regular-size FAB,
     bottom right of the map, lifted above the sheet) is tapped; foreground only, never
@@ -639,13 +646,16 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #17,
-#15, #16, #19; and the rest of step 8 (see the backlog below). User-visible
+Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #15,
+#16, #19; and the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
 Done for 0.4.0: #18 (2026-12-14), MIMIT as fallback when the published copy
 fails, and no more crash on an impossible data date. Checked on the phone with
-the test server (each failure, and the real MIMIT over Wi-Fi).
+the test server (each failure, and the real MIMIT over Wi-Fi). #17
+(2026-12-15): see "Automatic camera moves"; checked on the phone with a delayed
+download (launch fix, location button, rotation, drag during the animation).
+The re-frame after a fresher launch fix is unit-tested only.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 

@@ -265,6 +265,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/data/UserLocation.kt` | One position on request (LocationManager, no Google services) |
 | `java/…/data/Geo.kt` | Distances and circles as the crow flies |
 | `java/…/data/Nearby.kt` | "Near me" list: stations within a radius, sorted; saved radius/sort |
+| `java/…/ui/map/AutoCamera.kt` | Whether the app may still move the map, or the user has moved it since |
 | `java/…/ui/map/NearMeViewModel.kt` | "Near me" state: permission answers, position, radius/sort |
 | `java/…/ui/map/NearMePanel.kt` | Sheet messages while locating, or why there is no position |
 | `java/…/ui/map/NearbyList.kt` | The "near me" list in the sheet, also used for the area list |
@@ -730,11 +731,25 @@ asked at launch), the app opens on the user: a 5 km circle framed, the list
 lowered to its header. A last known position up to 10 minutes old is used at
 once; a fresh one is then asked for in the background and, when it arrives,
 updates the position, the list and the search distances. The map is framed
-again only if the fresh position is more than 500 m away and the map hasn't
-been moved meanwhile. The 5 km is for that view only: the saved radius comes
+again only if the fresh position is more than 500 m away and the user hasn't
+moved the map meanwhile (next paragraph). The 5 km is for that view only: the saved radius comes
 back with the button. Nothing is shown while locating, and a failure (no
 position, location off) simply leaves the usual start. It happens once per
 start, not after a rotation. `adb logcat -s FuelUpPerf` shows `launch fix`.
+
+**Never against the user** (`ui/map/AutoCamera.kt`, issue #17). The latest user
+action wins: a camera move the app makes some time after it was asked for
+happens only if the user hasn't moved the map, or asked for another place,
+since. That covers the position arriving (up to 20 s), the circle framed again
+once the list is measured (when the first download ends), and the station or
+town shown after the sheet settles. The user's moves are MapLibre's gestures
+(`REASON_API_GESTURE`) and cluster taps; a search result, a list row and a tap
+on a marker count too. The location button and another radius ask for the
+circle again, so they always move the map. When the circle isn't framed
+because of this, "Search this area" shows. A new camera move that isn't
+immediate must go through `AutoCamera` (`ask()`, then `stillWanted()`). To try
+it: the test server with `delay=20` and an empty cache
+(`adb shell run-as io.github.filbeq.fuelup.debug rm -rf files/data`).
 
 **Permission.** Asked only when the button is tapped, foreground only (never
 background). Approximate and precise are requested together: on Android 12+
