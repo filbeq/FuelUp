@@ -547,13 +547,16 @@ fun MapScreen(
     val moveCamera = { move: CameraMove -> cameraCommand = CameraCommand(id = (cameraCommand?.id ?: 0) + 1, move = move) }
 
     // A station from the "near me" list or the search: selected as by a tap,
-    // then shown in the free part of the map, zoomed in enough to show it alone.
+    // then shown in the free part of the map, zoomed in enough to show it alone
+    // (unless the user moves the map while the sheet settles, as below).
     val openStation = { lat: Double, lon: Double, id: Int ->
         selectStation(id)
+        val request = autoCamera.ask()
         scope.launch {
             // From the expanded sheet: show the station collapsed (its chosen-fuel price).
             if (sheetState?.currentValue == SheetValue.Expanded) sheetState.partialExpand()
             awaitSheetSettled()
+            if (!autoCamera.stillWanted(request)) return@launch
             moveCamera(CameraMove.Show(lat, lon, minZoom = STATION_ZOOM, topPx = topControlsPx, bottomPx = freeBottomPx(), leftPx = panelCoverPx))
         }
     }
@@ -561,8 +564,10 @@ fun MapScreen(
     val showSpot = { lat: Double, lon: Double ->
         onMapTapEmpty()
         missingSpot = lat to lon
+        val request = autoCamera.ask()
         scope.launch {
             awaitSheetSettled()
+            if (!autoCamera.stillWanted(request)) return@launch
             moveCamera(CameraMove.Show(lat, lon, minZoom = STATION_ZOOM, topPx = topControlsPx, bottomPx = freeBottomPx(), leftPx = if (nearMe.open || areaOpen) panelCoverPx else 0))
         }
     }
@@ -598,8 +603,10 @@ fun MapScreen(
     val openMunicipality = { municipality: Municipality ->
         missingSpot = null
         if (selectedStationId != null) leaveStation()
+        val request = autoCamera.ask()
         scope.launch {
             awaitSheetSettled()
+            if (!autoCamera.stillWanted(request)) return@launch
             pendingTown = municipality
             moveCamera(
                 CameraMove.FitPoints(
