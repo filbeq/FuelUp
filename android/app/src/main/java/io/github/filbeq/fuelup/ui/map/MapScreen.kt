@@ -49,7 +49,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -185,7 +184,10 @@ fun MapScreen(
             onLocationDenied(!willAskAgain)
         }
     }
+    // Whether a camera move asked for earlier may still happen: not once the user has moved the map.
+    val autoCamera = rememberSaveable(saver = AutoCamera.Saver) { AutoCamera() }
     val requestLocation = {
+        autoCamera.askCircle()
         val granted = LOCATION_PERMISSIONS.any {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
@@ -494,29 +496,19 @@ fun MapScreen(
     var bearing by remember { mutableFloatStateOf(0f) }
     var tilt by remember { mutableFloatStateOf(0f) }
     val mapTurned by remember { derivedStateOf { minOf(bearing, 360f - bearing) > TURNED_DEGREES || tilt > TURNED_DEGREES } }
-    // The user dragged or zoomed the map since the last fit: a refined launch fix won't move it back.
-    var userMovedMap by remember { mutableStateOf(false) }
-    // The circle the camera last fitted, kept across rotation: a rebuilt screen
-    // must not move the camera back to it once the user has moved the map.
-    var fittedFix by rememberSaveable { mutableLongStateOf(0L) }
-    var fittedRadiusKm by rememberSaveable { mutableIntStateOf(0) }
-    // That fit used the measured list height (not the first estimate).
-    var fittedMeasured by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(nearMe.fixCount, radiusKm, nearbyCollapsedPx > 0, wide) {
         val position = nearMe.position ?: return@LaunchedEffect
         if (!nearMe.open || areaOpen) return@LaunchedEffect
-        // The side panel's width is known at once.
-        val measured = wide || nearbyCollapsedPx > 0
-        val sameCircle = nearMe.fixCount == fittedFix && radiusKm == fittedRadiusKm
-        // Same circle: only refine an estimated fit once the list is measured.
-        if (sameCircle && (fittedMeasured || !measured)) return@LaunchedEffect
-        // A refined launch fix after the user moved the map: the list follows, the camera stays.
-        val refinedOnly = nearMe.openedAtLaunch && radiusKm == fittedRadiusKm && fittedFix > 0 && nearMe.fixCount != fittedFix
-        fittedFix = nearMe.fixCount
-        fittedRadiusKm = radiusKm
-        fittedMeasured = measured
-        if (refinedOnly && userMovedMap) return@LaunchedEffect
-        userMovedMap = false
+        // Before the list is on screen (no data yet) its height is an estimate; the side panel's width is known at once.
+        when (autoCamera.circleMove(nearMe.fixCount, radiusKm, measured = wide || nearbyCollapsedPx > 0)) {
+            CircleMove.NONE -> return@LaunchedEffect
+            CircleMove.LEAVE -> {
+                // The map isn't on the listed circle: offer the stations in view.
+                areaMoved = true
+                return@LaunchedEffect
+            }
+            CircleMove.FIT -> Unit
+        }
         cameraCommand = CameraCommand(
             id = (cameraCommand?.id ?: 0) + 1,
             move = CameraMove.FitCircle(
@@ -688,7 +680,14 @@ fun MapScreen(
                 listState = nearbyListState,
                 minimised = nearbyMinimised,
                 onExpand = { nearbyMinimised = false },
-                onRadiusChange = onRadiusChange,
+                onRadiusChange = { km ->
+                    if (km != nearMe.radiusKm) {
+                        // The map goes back to the circle, also if the user had moved it.
+                        autoCamera.askCircle()
+                        areaMoved = false
+                    }
+                    onRadiusChange(km)
+                },
                 onSortChange = onSortChange,
                 onStationClick = { item -> openStation(item.station.lat, item.station.lon, item.station.id) },
                 onMeasured = { headerPx, collapsedPx ->
@@ -754,6 +753,8 @@ fun MapScreen(
                 // Or a missing favourite's last known spot.
                 selectedOffMap = details?.takeIf { it.id !in state.ranking }?.let { it.lat to it.lon } ?: missingSpot,
                 onStationClick = { id ->
+                    // Looking at a station: a late "near me" move mustn't take the map away from it.
+                    autoCamera.userMoved()
                     selectStation(id)
                     // A station under the side panel's place or the controls: bring it out beside / below them.
                     val target = if (wide) state.snapshot?.stationDetails(id) else null
@@ -766,7 +767,7 @@ fun MapScreen(
                 },
                 onMapTapEmpty = onMapTapEmpty,
                 onUserMovedCamera = {
-                    userMovedMap = true
+                    autoCamera.userMoved()
                     // A list is open: offer the stations now in view.
                     if (areaOpen || (nearMe.open && nearMe.status == NearMeStatus.Located)) areaMoved = true
                 },
