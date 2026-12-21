@@ -60,6 +60,18 @@ data class MapCamera(
 data class AreaInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /**
+ * Lets the screen ask what ground the map shows, at the moment it needs it: an
+ * answer kept from the last camera stop is wrong once the layout has changed
+ * over a map that stayed still (issue #20).
+ */
+class MapViewport {
+    internal var source: ((AreaInsets) -> MapArea?)? = null
+
+    /** The corners of the part of the map inside [insets], or null before the map is ready. */
+    fun freeArea(insets: AreaInsets): MapArea? = source?.invoke(insets)
+}
+
+/**
  * A one-off camera move asked for by the screen. [id] tells two identical
  * requests apart (e.g. tapping "my location" twice).
  */
@@ -162,10 +174,8 @@ fun MapLibreMap(
     /** Colours (ARGB) of the user's position and the search circle, see [UserLocationLayers]. */
     locationColor: Int,
     locationHalo: Int,
-    /** What covers the map's edges, for [onAreaIdle]. */
-    areaInsets: AreaInsets,
-    /** The free part of the map (inside [areaInsets]) whenever the camera stops. */
-    onAreaIdle: (MapArea) -> Unit,
+    /** Connected to the map once it's ready, see [MapViewport]. */
+    viewport: MapViewport,
     /** A point to watch (the selected station, `lat` to `lon`), or null. */
     watchedPoint: Pair<Double, Double>?,
     /** What covers the map's edges, for [onWatchedVisible]. */
@@ -187,8 +197,6 @@ fun MapLibreMap(
     val currentOnMapTapEmpty = rememberUpdatedState(onMapTapEmpty)
     val currentOnUserMovedCamera = rememberUpdatedState(onUserMovedCamera)
     val currentOnBearingTilt = rememberUpdatedState(onBearingTilt)
-    val currentAreaInsets = rememberUpdatedState(areaInsets)
-    val currentOnAreaIdle = rememberUpdatedState(onAreaIdle)
     val currentWatchedPoint = rememberUpdatedState(watchedPoint)
     val currentWatchedInsets = rememberUpdatedState(watchedInsets)
     val currentOnWatchedVisible = rememberUpdatedState(onWatchedVisible)
@@ -218,6 +226,7 @@ fun MapLibreMap(
             StartupProbe.watchMap(this)
             getMapAsync { map ->
                 PerfLog.mark("map ready")
+                viewport.source = { insets -> if (width == 0 || height == 0) null else freeArea(map, width, height, insets) }
                 map.addOnMapClickListener { latLng ->
                     val style = map.style?.takeIf { it.isFullyLoaded } ?: return@addOnMapClickListener false
                     val point = map.projection.toScreenLocation(latLng)
@@ -254,7 +263,6 @@ fun MapLibreMap(
                     currentOnCameraIdle.value(
                         MapCamera(centre.latitude, centre.longitude, position.zoom, position.bearing, position.tilt),
                     )
-                    currentOnAreaIdle.value(freeArea(map, width, height, currentAreaInsets.value))
                     currentWatchedPoint.value?.let { point ->
                         currentOnWatchedVisible.value(isInFreeArea(map, point, width, height, currentWatchedInsets.value))
                     }
@@ -334,6 +342,7 @@ fun MapLibreMap(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            viewport.source = null
             // The map is leaving the screen (or the activity is closing):
             // walk it down to "destroyed" in the order MapView expects.
             val state = lifecycle.currentState

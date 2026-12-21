@@ -99,6 +99,7 @@ import io.github.filbeq.fuelup.map.LabelLanguage
 import io.github.filbeq.fuelup.map.MapCamera
 import io.github.filbeq.fuelup.map.MapLabels
 import io.github.filbeq.fuelup.map.MapLibreMap
+import io.github.filbeq.fuelup.map.MapViewport
 import io.github.filbeq.fuelup.map.StationColors
 import io.github.filbeq.fuelup.map.loadColor
 import io.github.filbeq.fuelup.map.styleUrl
@@ -213,8 +214,8 @@ fun MapScreen(
     var areaProvince by rememberSaveable { mutableStateOf<String?>(null) }
     // The user moved the map since the list was made: "Search this area" shows.
     var areaMoved by rememberSaveable { mutableStateOf(false) }
-    // The free part of the map when the camera last stopped.
-    var latestArea by remember { mutableStateOf<MapArea?>(null) }
+    // Asks the map for the ground in its free part.
+    val viewport = remember { MapViewport() }
     // A municipality from the search, waiting for the camera to frame it.
     var pendingTown by remember { mutableStateOf<Municipality?>(null) }
 
@@ -539,11 +540,16 @@ fun MapScreen(
     val freeBottomPx = { if (wide) 0 else (mapBottomPx - sheetTopPx).coerceAtLeast(0f).roundToInt() }
     // What a collapsed list covers at the bottom of the map (measured, else estimated):
     // the area list lists the map above it, so its first rows never hide a listed station.
-    val listBottomPx = when {
-        wide -> 0
-        nearbyCollapsedPx > 0 -> handleHeightPx + nearbyCollapsedPx + navBarPx
-        else -> (mapHeightPx * SHEET_SHARE).roundToInt()
+    val listBottomPx = {
+        when {
+            wide -> 0
+            nearbyCollapsedPx > 0 -> handleHeightPx + nearbyCollapsedPx + navBarPx
+            else -> (mapHeightPx * SHEET_SHARE).roundToInt()
+        }
     }
+    // The ground in the free part of the map (above a collapsed list, beside the
+    // side panel) as the screen is laid out now: never kept for later (issue #20).
+    val areaNow = { viewport.freeArea(AreaInsets(left = panelCoverPx, top = topControlsPx, right = 0, bottom = listBottomPx())) }
     val moveCamera = { move: CameraMove -> cameraCommand = CameraCommand(id = (cameraCommand?.id ?: 0) + 1, move = move) }
 
     // Issue #16: the selected station kept in view across a rotation. The map
@@ -626,18 +632,27 @@ fun MapScreen(
         areaMoved = false
         nearbyMinimised = false
         scope.launch { nearbyListState.scrollToItem(0) }
+        // The new list's height, which the area stops above, is known only once
+        // it's laid out: read the area again then, unless the user has acted
+        // since. Once only, as that height depends on the number of rows.
+        if (!wide) {
+            val request = autoCamera.mark()
+            scope.launch {
+                awaitSheetSettled()
+                if (areaOpen && autoCamera.stillWanted(request)) areaNow()?.let { listedAreaCorners = it.toArray() }
+            }
+        }
     }
     // Every time the camera stops: a municipality just framed gets its list;
     // a list that said "zoom in" fills in once the area is small enough.
-    val onAreaIdle = { area: MapArea ->
-        latestArea = area
+    val onCameraStopped = {
         val town = pendingTown
         when {
-            town != null -> {
+            town != null -> areaNow()?.let {
                 pendingTown = null
-                showArea(area, town)
+                showArea(it, town)
             }
-            areaOpen && listedArea?.tooLarge == true && !area.tooLarge -> showArea(area, null)
+            areaOpen && listedArea?.tooLarge == true -> areaNow()?.takeIf { !it.tooLarge }?.let { showArea(it, null) }
         }
     }
     // A municipality from the search: leave the station, frame all its stations
@@ -656,13 +671,13 @@ fun MapScreen(
                     municipality.mainStations().map { doubleArrayOf(it.lat, it.lon) },
                     maxZoom = STATION_ZOOM + 1,
                     topPx = topControlsPx,
-                    bottomPx = listBottomPx,
+                    bottomPx = listBottomPx(),
                     leftPx = panelCoverPx,
                 ),
             )
             // No camera stop (the frame was already on screen): list what's in view.
             delay(AREA_FIT_TIMEOUT_MS)
-            if (pendingTown === municipality) latestArea?.let { onAreaIdle(it) }
+            if (pendingTown === municipality) onCameraStopped()
         }
     }
 
@@ -784,7 +799,10 @@ fun MapScreen(
                 styleUrl = provider.styleUrl(mapStyle, darkTheme = appDark),
                 loadColor = provider.loadColor(mapStyle, darkTheme = appDark),
                 camera = camera,
-                onCameraIdle = onCameraChange,
+                onCameraIdle = {
+                    onCameraChange(it)
+                    onCameraStopped()
+                },
                 stationsGeoJson = state.stationsGeoJson,
                 stationColors = StationColors(
                     // Clusters contrast with the map itself: dark on the light map, pale on the dark one.
@@ -831,9 +849,7 @@ fun MapScreen(
                 // Like the clusters, by the map's darkness (the app theme may differ).
                 locationColor = (if (mapIsDark) LocationColorDark else LocationColorLight).toArgb(),
                 locationHalo = (if (mapIsDark) LocationHaloDark else LocationHaloLight).toArgb(),
-                // The free part of the map, above a collapsed list and beside the side panel.
-                areaInsets = AreaInsets(left = panelCoverPx, top = topControlsPx, right = 0, bottom = listBottomPx),
-                onAreaIdle = onAreaIdle,
+                viewport = viewport,
                 watchedPoint = details?.let { it.lat to it.lon },
                 watchedInsets = stationInsets,
                 onWatchedVisible = { selectedVisible = it },
@@ -915,7 +931,7 @@ fun MapScreen(
             // "Search this area" after the user moved the map with a list open: above
             // the list, level with the my-location button; centred in the free map.
             AnimatedVisibility(
-                visible = areaMoved && listShown && latestArea != null,
+                visible = areaMoved && listShown,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -923,7 +939,7 @@ fun MapScreen(
                     .then(if (wide) Modifier.offset { IntOffset(panelShownPx / 2, 0) } else aboveSheet)
                     .padding(bottom = 40.dp + (56.dp - SEARCH_AREA_BUTTON_HEIGHT) / 2),
             ) {
-                SearchAreaButton(onClick = { latestArea?.let { showArea(it, null) } })
+                SearchAreaButton(onClick = { areaNow()?.let { showArea(it, null) } })
             }
             if (wide) {
                 SidePanel(
