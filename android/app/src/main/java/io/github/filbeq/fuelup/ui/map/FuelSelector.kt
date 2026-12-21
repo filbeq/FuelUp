@@ -110,50 +110,62 @@ fun FuelChoiceSheet(choice: FuelChoice, onChoiceChange: (FuelChoice) -> Unit, on
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PanelTitle(R.string.fuel_panel_title)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val kinds = FuelChoice.SELECTABLE
-                val tileWidth = (maxWidth - TILE_GAP * (kinds.size - 1)) / kinds.size
-                val labelSize = uniformLabelSize(
-                    labels = kinds.map { stringResource(fuelLabel(it)) },
-                    width = tileWidth - (TILE_LABEL_PADDING + TILE_BORDER) * 2,
-                )
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
-                    kinds.forEach { kind ->
-                        FuelTile(
-                            kind = kind,
-                            selected = choice.fuel == kind,
-                            labelSize = labelSize,
-                            onClick = { onChoiceChange(choice.copy(fuel = kind)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            // Same height either way, so the chips above don't jump when the fuel changes.
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                if (choice.modeApplies) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        val modes = ServiceMode.entries
-                        modes.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = choice.mode == mode,
-                                onClick = { onChoiceChange(choice.copy(mode = mode)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                            ) {
-                                Text(stringResource(if (mode == ServiceMode.SELF) R.string.mode_self else R.string.mode_served))
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        stringResource(R.string.mode_not_applicable),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            FuelChoicePanel(choice, onChoiceChange)
+            PanelTitle(R.string.legend_title, Modifier.padding(top = 8.dp))
+            PriceLegend(bandCents = legendBandCents(choice.fuel))
+        }
+    }
+}
+
+/**
+ * The choice itself: a tile per fuel and, for petrol and diesel, Self/Servito
+ * (a note for the others, in the same height, so the tiles don't jump). Used
+ * by [FuelChoiceSheet] and by the tutorial's second page.
+ */
+@Composable
+internal fun FuelChoicePanel(choice: FuelChoice, onChoiceChange: (FuelChoice) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val kinds = FuelChoice.SELECTABLE
+            val tileWidth = (maxWidth - TILE_GAP * (kinds.size - 1)) / kinds.size
+            val labelSize = uniformLabelSize(
+                labels = kinds.map { stringResource(fuelLabel(it)) },
+                width = tileWidth - (TILE_LABEL_PADDING + TILE_BORDER) * 2,
+            )
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
+                kinds.forEach { kind ->
+                    FuelTile(
+                        kind = kind,
+                        selected = choice.fuel == kind,
+                        labelSize = labelSize,
+                        onClick = { onChoiceChange(choice.copy(fuel = kind)) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            PanelTitle(R.string.legend_title, Modifier.padding(top = 8.dp))
-            PriceLegend(bandCents = legendBandCents(choice.fuel))
+        }
+        // Same height either way, so the chips above don't jump when the fuel changes.
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            if (choice.modeApplies) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    val modes = ServiceMode.entries
+                    modes.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = choice.mode == mode,
+                            onClick = { onChoiceChange(choice.copy(mode = mode)) },
+                            shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        ) {
+                            Text(stringResource(if (mode == ServiceMode.SELF) R.string.mode_self else R.string.mode_served))
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    stringResource(R.string.mode_not_applicable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
