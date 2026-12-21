@@ -452,7 +452,10 @@ small enough to be tested on a real phone before moving on.
   wrong file), the other is tried, each at most once (issue #18). Any network,
   no Wi-Fi-only setting.
   Settings → Data shows the source ("Fonte: scaricati dal Ministero (MIMIT)" /
-  "copia pubblicata da FuelUp") and a note when MIMIT gave no answer; About
+  "copia pubblicata da FuelUp"); the "Ministry only answers from Italy" note
+  only when the last refresh that contacted a server got no answer from MIMIT
+  but did from the copy's site, the outcome isn't "offline" and the prices on
+  screen are the copy's (issue #15, `MapUiState.showMimitNote`). About
   explains both. Cost of a direct refresh: ~7–12 s, 2.6 s of it cleaning,
   ~6–8 s more CPU, < 0.25 mAh (DEVELOPMENT.md "Performance").
   Users abroad (foreign SIMs roaming, VPNs, foreign Wi-Fi) get only the copy;
@@ -648,8 +651,8 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #15,
-#16, #19; and the rest of step 8 (see the backlog below). User-visible
+Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #16,
+#19; and the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
 Done for 0.4.0: #18 (2026-12-14), MIMIT as fallback when the published copy
@@ -657,7 +660,11 @@ fails, and no more crash on an impossible data date. Checked on the phone with
 the test server (each failure, and the real MIMIT over Wi-Fi). #17
 (2026-12-15): see "Automatic camera moves"; checked on the phone with a delayed
 download (launch fix, location button, rotation, drag during the animation).
-The re-frame after a fresher launch fix is unit-tested only.
+The re-frame after a fresher launch fix is unit-tested only. #17 was also
+hand-tested with pinch, two-finger rotate, tilt and double-tap-and-drag.
+#15 (2026-12-21): the MIMIT note only when it applies; checked on the phone
+with the test server and with Wi-Fi and mobile data off (Settings on a first
+run while offline: unit-tested only).
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -666,18 +673,19 @@ MIMIT answers only Italian IPs since 16 Oct 2026. Done: cleaning ported to
 `fuel-data` CLI, direct MIMIT download in the app with the published copy as
 fallback, data source in Settings (checked on the phone in light/dark theme,
 portrait/landscape), lean CI/CD (see "Pipeline"), docs. Offline on a device:
-checked with 0.3.1. Left over, not blocking: the "MIMIT gave no answer" note
-on a non-Italian network (unit-tested only), and the MIMIT email (owner). Mobile data: measured
+checked with 0.3.1. Left over, not blocking: the "Ministry only answers from
+Italy" note on a real non-Italian network (checked with the test server only,
+#15), and the MIMIT email (owner). Mobile data: measured
 2026-12-12 (DEVELOPMENT.md "Performance"). Summary:
 https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- (#15) With no connection at all, "Update data now" says "Nessuna connessione" but
-  also shows the note that the Ministry only answers from Italy and prices
-  come from FuelUp's copy: wrong there. Cause: any failed connection to MIMIT
-  sets `StationRepository.mimitUnreachable`, also when the copy is
-  unreachable too. Gone after the next successful check.
+- (#20, left over from #17) On a first run, if the user moves the map during
+  the download and taps "Cerca in questa zona" without moving it again once the
+  prices arrive, a thin strip of map just above the list (~84 px on the test
+  phone) isn't searched: the list's height was still estimated when the area
+  was computed.
 - (#16) A station selected in landscape (centred beside the side panel) can be off
   screen after rotating to portrait: the camera keeps its centre. The sheet
   still shows the station.
@@ -749,6 +757,10 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   full logs (`gh run view --log`) from here.
 - Phone tests that download data run on Wi-Fi only: check `settings get global
   wifi_on` first and ask the owner if it is off.
+- Mobile data: `settings get global mobile_data` reads 0 even when it is on
+  (dual SIM). Read `mUserMobileDataState` in `dumpsys telephony.registry`. To
+  go offline: `svc data disable` + `svc wifi disable`, check that a ping
+  fails before starting the app, restore Wi-Fi first.
 - Failed downloads are tested with `android/tools/test-server.py` and a debug
   build pointed at it (DEVELOPMENT.md "Testing failed downloads").
 - App settings live in `shared_prefs/settings.xml`; edit them for tests with

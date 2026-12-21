@@ -369,9 +369,14 @@ GitHub.
 The cache also records where it came from (`origin`, missing = published
 copy) and when a server last answered (`last_meta_check`). Settings → Data
 shows the source ("Fonte: scaricati dal Ministero (MIMIT)" / "Fonte: copia
-pubblicata da FuelUp"), plus a note when MIMIT gave no answer in this session
-("The Ministry only answers connections from Italy…"). About explains both
-sources. When nothing could be downloaded, the outcome is "offline" if neither
+pubblicata da FuelUp"). About explains both sources. It adds the note "The
+Ministry only answers connections from Italy…" only when a block is plausible
+and the sentence is true (issue #15): in the last refresh that contacted a
+server, MIMIT gave no answer while the published copy's site did (also with an
+HTTP error or a bad file), the outcome isn't "offline", and the prices on
+screen are the copy's. A refresh that doesn't need MIMIT clears it; one that
+makes no request keeps it. From Italy, a MIMIT outage looks the same as a
+block. When nothing could be downloaded, the outcome is "offline" if neither
 source answered or the connection broke off during a download, "failed" if a
 server's answer was the problem (HTTP error, empty or wrong file), and "up to
 date" only if no newer prices were seen.
@@ -484,7 +489,9 @@ curl 'http://127.0.0.1:8099/set?copy=empty&mimit=silent'   # change the behaviou
 ```
 
 The modes are listed at the top of the script. `delay=20` makes each data file
-wait 20 s, to try the app while the first download runs. Without `-PmimitUrl` the app
+wait 20 s, to try the app while the first download runs. Turning the radios off
+doesn't cut this build off (`adb reverse` goes over USB): remove the reverse
+instead, or use a plain debug build for a real offline test. Without `-PmimitUrl` the app
 uses the real MIMIT. The server prints every request, so a file downloaded twice
 shows. When done: `adb reverse --remove tcp:8099` and a plain
 `./gradlew :app:installDebug`.
