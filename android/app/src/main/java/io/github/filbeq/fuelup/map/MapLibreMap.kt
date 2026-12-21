@@ -363,17 +363,23 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove) {
             val point = map.projection.toScreenLocation(LatLng(move.lat, move.lon))
             // Some room beside the panel and under the controls, so the marker isn't squeezed against them.
             val margin = REVEAL_MARGIN_DP * density
-            val dx = (move.leftPx + margin - point.x).coerceAtLeast(0f)
-            val dy = (move.topPx + margin - point.y).coerceAtLeast(0f)
-            if (dx == 0f && dy == 0f) return
-            // Move the camera's target left/up by the missing distance (the map
-            // content goes right/down). Not scrollBy: it doesn't end in a camera-idle
-            // event, so the camera saved for a rotation would miss the move.
-            val target = map.projection.toScreenLocation(map.cameraPosition.target ?: return)
-            val newTarget = map.projection.fromScreenLocation(PointF(target.x - dx, target.y - dy))
-            map.animateCamera(CameraUpdateFactory.newLatLng(newTarget), 300)
+            val dx = KeepInView.shiftInto(point.x, move.leftPx + margin, Float.POSITIVE_INFINITY)
+            val dy = KeepInView.shiftInto(point.y, move.topPx + margin, Float.POSITIVE_INFINITY)
+            pan(map, dx, dy)
         }
     }
+}
+
+/**
+ * Moves the map content by [dx], [dy] pixels (the camera's target the opposite
+ * way), in 300 ms. Not scrollBy: it doesn't end in a camera-idle event, so the
+ * camera saved for a rotation would miss the move.
+ */
+private fun pan(map: MapLibreMap, dx: Float, dy: Float) {
+    if (dx == 0f && dy == 0f) return
+    val target = map.projection.toScreenLocation(map.cameraPosition.target ?: return)
+    val newTarget = map.projection.fromScreenLocation(PointF(target.x - dx, target.y - dy))
+    map.animateCamera(CameraUpdateFactory.newLatLng(newTarget), 300)
 }
 
 private const val REVEAL_MARGIN_DP = 48
