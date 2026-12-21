@@ -17,6 +17,9 @@ import java.io.SequenceInputStream
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class StationRepositoryTest {
     @get:Rule
@@ -58,7 +61,7 @@ class StationRepositoryTest {
     fun currentCacheMakesNoRequests() {
         val repo = repository()
         repo.refresh(null)
-        server.requests.clear()
+        server.clearRequests()
 
         assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached()))
         assertEquals(emptyList<String>(), server.requests)
@@ -68,7 +71,7 @@ class StationRepositoryTest {
     fun oldCacheChecksMetaHourlyAndDownloadsOnlyNewData() {
         val repo = repository()
         repo.refresh(null)
-        server.requests.clear()
+        server.clearRequests()
         now = Instant.parse("2026-10-02T08:00:00Z") // the cached 30/09 is now old
 
         // Not published yet: only meta.json is fetched (and MIMIT's date, unreachable here).
@@ -76,7 +79,7 @@ class StationRepositoryTest {
         assertEquals(listOf("meta.json", "$MIMIT_PRICES (start)"), server.requests)
 
         // Within the hour: no request at all.
-        server.requests.clear()
+        server.clearRequests()
         now = now.plusSeconds(30 * 60)
         assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached()))
         assertEquals(emptyList<String>(), server.requests)
@@ -95,7 +98,7 @@ class StationRepositoryTest {
     fun manualCheckIgnoresSameDateRuleAndHourlyLimit() {
         val repo = repository()
         repo.refresh(null)
-        server.requests.clear()
+        server.clearRequests()
 
         // The cache already holds the newest date and was checked just now,
         // yet "Update data now" still asks the server; same file: nothing downloaded.
@@ -108,7 +111,7 @@ class StationRepositoryTest {
         val repo = repository()
         repo.refresh(null)
         server.publish(republished(dataset("2026-09-30")))
-        server.requests.clear()
+        server.clearRequests()
 
         // The automatic check never sees it (same date)...
         assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached()))
@@ -193,7 +196,7 @@ class StationRepositoryTest {
         repo.refresh(null)
         now = Instant.parse("2026-10-02T08:00:00Z")
         server.publish(dataset("2026-10-01", schemaVersion = 2))
-        server.requests.clear()
+        server.clearRequests()
 
         assertEquals(RefreshResult.UpdateRequired, repo.refresh(repo.loadCached()))
         // stations.json not downloaded (MIMIT, unreachable here, was asked).
@@ -226,7 +229,7 @@ class StationRepositoryTest {
     fun stalePublishedCopyAndNewerMimitDataDownloadsFromMimit() {
         val repo = repository()
         repo.refresh(null)
-        server.requests.clear()
+        server.clearRequests()
         now = Instant.parse("2026-10-02T08:00:00Z") // GitHub still has 30/09 (blocked)
         server.mimit = mimitFiles("2026-10-01")
 
@@ -384,7 +387,7 @@ class StationRepositoryTest {
         repo.refresh(repo.loadCached())
         assertTrue(repo.onlyMimitSilent)
         server.publish(dataset("2026-10-02")) // the newest possible date: MIMIT isn't asked
-        server.requests.clear()
+        server.clearRequests()
 
         assertTrue(repo.refresh(repo.loadCached(), manual = true) is RefreshResult.Updated)
         assertEquals(listOf("meta.json", "stations.json"), server.requests)
@@ -397,7 +400,7 @@ class StationRepositoryTest {
         repo.refresh(null)
         now = Instant.parse("2026-10-03T08:00:00Z")
         repo.refresh(repo.loadCached())
-        server.requests.clear()
+        server.clearRequests()
         now = now.plusSeconds(60) // within the hour
 
         repo.refresh(repo.loadCached())
@@ -489,7 +492,7 @@ class StationRepositoryTest {
         repo.refresh(null)
         now = Instant.parse("2026-10-03T08:00:00Z")
         break_(dataset(date))
-        server.requests.clear()
+        server.clearRequests()
         return repo
     }
 
@@ -645,13 +648,135 @@ class StationRepositoryTest {
         assertEquals(DataOrigin.PAGES, result.snapshot.origin)
     }
 
+    // MIMIT's two files are downloaded at once (issue #19).
+
+    @Test
+    fun mimitFilesAreDownloadedAtOnce() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        val (prices, stations) = server.mimit!!
+        // Each file gives its first bytes only once the other one has started:
+        // one after the other, this would wait forever (here: fail after 5 s).
+        val pricesStarted = CountDownLatch(1)
+        val stationsStarted = CountDownLatch(1)
+        server.mimitStream = mapOf(
+            MIMIT_PRICES to { WaitingStream(prices.toByteArray(), started = pricesStarted, waitFor = stationsStarted) },
+            MIMIT_STATIONS to { WaitingStream(stations.toByteArray(), started = stationsStarted, waitFor = pricesStarted) },
+        )
+
+        val result = repo.refresh(repo.loadCached())
+
+        assertEquals("2026-10-02", (result as RefreshResult.Updated).snapshot.meta.dataDate)
+        assertEquals(DataOrigin.MIMIT, result.snapshot.origin)
+        assertNoTemporaryFiles("both downloaded")
+    }
+
+    @Test
+    fun mimitServerErrorStopsTheOtherDownload() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        val stations = BlockingStream()
+        server.mimitStream = mapOf(
+            MIMIT_PRICES to { throw ServerException(500) },
+            MIMIT_STATIONS to { stations },
+        )
+        val before = cacheFiles()
+
+        assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached()))
+        assertTrue("the stations download is stopped", stations.closed)
+        assertEquals(before, cacheFiles())
+        assertNoTemporaryFiles("stopped")
+    }
+
+    @Test
+    fun mimitConnectionLostOnOneFileStopsTheOtherAndIsOffline() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        val prices = BlockingStream()
+        server.mimitStream = mapOf(
+            MIMIT_PRICES to { prices },
+            MIMIT_STATIONS to { throw IOException("unexpected end of stream") },
+        )
+
+        assertEquals(RefreshResult.Offline, repo.refresh(repo.loadCached()))
+        assertTrue("the prices download is stopped", prices.closed)
+        assertNoTemporaryFiles("stopped")
+    }
+
+    @Test
+    fun mimitFileFailingAfterTheOtherFinishedFails() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        val stationsRead = CountDownLatch(1)
+        val stations = server.mimit!!.second.toByteArray()
+        server.mimitStream = mapOf(
+            MIMIT_STATIONS to { WaitingStream(stations, finished = stationsRead) },
+            MIMIT_PRICES to {
+                assertTrue(stationsRead.await(5, TimeUnit.SECONDS))
+                throw ServerException(503)
+            },
+        )
+        val before = cacheFiles()
+
+        assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached()))
+        assertEquals(before, cacheFiles())
+        assertNoTemporaryFiles("failed")
+    }
+
+    /**
+     * [bytes] in one read, once [waitFor] is open (5 s at most); opens [started]
+     * on the first read and [finished] at the end.
+     */
+    private class WaitingStream(
+        private val bytes: ByteArray,
+        private val started: CountDownLatch = CountDownLatch(0),
+        private val waitFor: CountDownLatch = CountDownLatch(0),
+        private val finished: CountDownLatch = CountDownLatch(1),
+    ) : InputStream() {
+        private var position = 0
+
+        override fun read(): Int = throw UnsupportedOperationException()
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            started.countDown()
+            if (!waitFor.await(5, TimeUnit.SECONDS)) throw AssertionError("the other file never started")
+            if (position == bytes.size) {
+                finished.countDown()
+                return -1
+            }
+            val n = minOf(len, bytes.size - position)
+            bytes.copyInto(b, off, position, position + n)
+            position += n
+            return n
+        }
+    }
+
+    /** A download that never sends anything until it is closed, like a stalled connection. */
+    private class BlockingStream : InputStream() {
+        private val closing = CountDownLatch(1)
+
+        @Volatile
+        var closed = false
+            private set
+
+        override fun read(): Int {
+            if (!closing.await(5, TimeUnit.SECONDS)) throw AssertionError("never closed")
+            throw IOException("Socket closed")
+        }
+
+        override fun close() {
+            closed = true
+            closing.countDown()
+        }
+    }
+
     @Test
     fun copyOlderThanTheCacheIsNeverDownloaded() {
         val repo = repository()
         server.publish(dataset("2026-10-01")) // newer than expected at [now]
         repo.refresh(null)
         server.publish(dataset("2026-09-30"))
-        server.requests.clear()
+        server.clearRequests()
 
         assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached(), manual = true))
         assertEquals("2026-10-01", repo.loadCached()!!.meta.dataDate)
@@ -665,7 +790,7 @@ class StationRepositoryTest {
         val before = cacheFiles()
         server.publish(republished(dataset("2026-09-30")).copy(stations = ByteArray(0)))
         server.mimit = mimitFiles("2026-09-30")
-        server.requests.clear()
+        server.clearRequests()
 
         assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached(), manual = true))
         assertEquals(before, cacheFiles())
@@ -728,7 +853,23 @@ class StationRepositoryTest {
     }
 
     private class FakeServer : Fetcher {
-        val requests = mutableListOf<String>()
+        // MIMIT's two files are fetched on two threads at once.
+        private val log = Collections.synchronizedList(mutableListOf<String>())
+
+        /**
+         * The requests in order. MIMIT's two files are asked for at the same
+         * time, in either order: listed prices first, as they are in the code.
+         */
+        val requests: List<String>
+            get() = synchronized(log) { log.toMutableList() }.also { list ->
+                val i = list.indexOf(MIMIT_STATIONS)
+                if (i >= 0 && list.getOrNull(i + 1) == MIMIT_PRICES) Collections.swap(list, i, i + 1)
+            }
+
+        fun clearRequests() = log.clear()
+
+        /** Replaces one of MIMIT's whole files (by name) with a stream of the test's own. */
+        var mimitStream: Map<String, () -> InputStream> = emptyMap()
         /** GitHub Pages failure. */
         var failure: IOException? = null
         /** Failure of the published stations.json only. */
@@ -750,7 +891,7 @@ class StationRepositoryTest {
         override fun openStart(url: String, bytes: Int): InputStream {
             val name = url.removePrefix(BASE)
             if (name != MIMIT_PRICES || !honourRange) return open(url)
-            requests += "$name (start)"
+            log += "$name (start)"
             mimitFailure?.let { throw it }
             return mimitFile(name).copyOf(bytes).inputStream()
         }
@@ -775,15 +916,16 @@ class StationRepositoryTest {
         override fun open(url: String): InputStream {
             val name = url.removePrefix(BASE)
             if (name.startsWith("mimit/")) {
-                requests += if (name == MIMIT_PRICES && !honourRange && "$name (start)" !in requests) {
+                log += if (name == MIMIT_PRICES && !honourRange && "$name (start)" !in log) {
                     "$name (start)"
                 } else {
                     name
                 }
                 (mimitFailure ?: mimitFilesFailure)?.let { throw it }
+                mimitStream[name]?.let { return it() }
                 return mimitFile(name).inputStream()
             }
-            requests += name
+            log += name
             failure?.let { throw it }
             if (name == "stations.json") {
                 stationsFailure?.let { throw it }

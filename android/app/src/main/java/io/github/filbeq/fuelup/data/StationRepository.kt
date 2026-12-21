@@ -10,12 +10,15 @@ import io.github.filbeq.fuelup.core.useMimitLines
 import io.github.filbeq.fuelup.core.writeOutput
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** Cached data ready to show: the file plus the meta.json that describes it. */
 class Snapshot(val meta: Meta, val stations: StationsFile, val origin: DataOrigin = DataOrigin.PAGES) {
@@ -230,8 +233,7 @@ class StationRepository(
         val stationsTmp = File(dir, "stations.csv.tmp")
         val outTmp = File(dir, "mimit.tmp")
         try {
-            val pricesBytes = timed("download MIMIT prices") { download(mimitPricesUrl, pricesTmp) }
-            val stationsBytes = timed("download MIMIT stations") { download(mimitStationsUrl, stationsTmp) }
+            val (pricesBytes, stationsBytes) = timed("download MIMIT files (parallel)") { downloadBoth(pricesTmp, stationsTmp) }
             trace("MIMIT files: $pricesBytes + $stationsBytes bytes", 0)
             val meta = timed("clean MIMIT data") {
                 val stations = timed("  parse stations CSV") { stationsTmp.inputStream().useMimitLines(::parseStations) }
@@ -298,9 +300,65 @@ class StationRepository(
         }
     }
 
-    /** Saves [url] to [file]; returns its size. */
-    private fun download(url: String, file: File): Long = fetcher.open(url).use { input ->
-        file.outputStream().use { input.copyTo(it, 64 * 1024) }
+    /**
+     * Saves MIMIT's two files to [pricesFile] and [stationsFile] at the same
+     * time (about 2 s sooner than one after the other, issue #19): the stations
+     * file on a second thread. Returns their sizes. If one fails, the other is
+     * stopped (its stream is closed) and the first failure is thrown, as if
+     * the files had been downloaded one after the other.
+     */
+    private fun downloadBoth(pricesFile: File, stationsFile: File): Pair<Long, Long> {
+        val stop = AtomicBoolean(false)
+        val prices = Transfer("prices", mimitPricesUrl, pricesFile)
+        val stations = Transfer("stations", mimitStationsUrl, stationsFile)
+        val second = thread(name = "MIMIT stations download") { stations.run(stop, other = prices) }
+        prices.run(stop, other = stations)
+        second.join() // also makes the other thread's results visible here
+        (prices.failure ?: stations.failure)?.let { throw it }
+        return prices.bytes to stations.bytes
+    }
+
+    /** One of MIMIT's files, saved to [file]; [failure] is set if it failed first. */
+    private inner class Transfer(private val name: String, private val url: String, private val file: File) {
+        @Volatile
+        private var stream: InputStream? = null
+        var bytes = 0L
+            private set
+        var failure: Exception? = null
+            private set
+
+        /** Stops early when [stop] is set; on its own failure sets it and closes [other]'s stream. */
+        fun run(stop: AtomicBoolean, other: Transfer) {
+            val start = System.nanoTime()
+            try {
+                val input = fetcher.open(url)
+                stream = input
+                input.use {
+                    // The other one may have failed before this stream existed.
+                    if (stop.get()) return
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (!stop.get()) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            bytes += read
+                        }
+                    }
+                }
+                if (!stop.get()) trace("download MIMIT $name", (System.nanoTime() - start) / 1_000_000)
+            } catch (e: Exception) { // any kind: on the second thread it would crash the app
+                // Only the first failure counts: the other one's is caused by the stop.
+                if (!stop.getAndSet(true)) {
+                    failure = e
+                    try {
+                        other.stream?.close() // wakes a read waiting for data
+                    } catch (closing: IOException) {
+                        // Already broken: nothing to stop.
+                    }
+                }
+            }
+        }
     }
 
     private fun downloadPages(copy: PagesCheck.Found): RefreshResult = try {
