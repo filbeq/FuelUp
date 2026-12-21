@@ -498,10 +498,14 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   fit one portrait row beside the widest fuel button ("Benzina · Servito",
   8 px wider than "Gasolio · Servito") at 100% font, or the button drops to
   its own row (issue #11): start-up "Caricamento…" (status `ReadingCache`:
-  reading the cache, never "Download"), "Download prezzi…" only for a real
-  download, short errors ("Nessuna connessione", "Download non riuscito",
-  "Verifica non riuscita", "Aggiorna l'app"; Settings → Data keeps the long
+  reading the cache, never "Download"), short errors over saved prices
+  ("Verifica non riuscita", "Aggiorna l'app"; Settings → Data keeps the long
   update-required sentence and explains a failed automatic check in full).
+  Without prices, past the cache read, a first-run card replaces the pill
+  (issue #19, `ui/map/FirstRunCard.kt`): "Download prezzi… 42%" + bar (MIMIT's
+  two files as one percentage), "Preparazione prezzi…", errors with Retry
+  under them; beside the fuel button, which goes under it below 180 dp
+  (DEVELOPMENT.md "First-run progress"; test server `rate=`).
   On 360 dp phones several texts still wrap (list in DEVELOPMENT.md). Limits and how they were measured:
   DEVELOPMENT.md "Data date label". Re-evaluated at midnight, 14:00 and on
   resume. About explains MIMIT publishes the previous day's 08:00 prices each

@@ -287,14 +287,16 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/map/KeepInView.kt` | Screen maths: is a point in the free part of the map, how far to pan it in |
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
 | `java/…/ui/map/MapViewModel.kt` | Loads the cache, then refreshes in the background |
-| `java/…/ui/map/DataStatusCard.kt` | Data date and loading / offline / error / update messages |
+| `java/…/ui/map/DataStatusCard.kt` | The date pill: data date, "Loading…" at start-up, offline / error / update messages over saved prices |
+| `java/…/ui/map/FirstRunCard.kt` | The first download (no prices on the phone): percentage and bar, "Preparing prices…", error + Retry |
+| `java/…/data/DownloadProgress.kt` | One whole percentage over one or two files being downloaded |
 | `java/…/data/DataDateLabel.kt` | How the data date reads ("yesterday", or weekday and date) and when it counts as late |
 | `java/…/ui/map/DataDateText.kt` | That wording in the app language (date pill, Settings) and the clock that updates it |
 | `java/…/data/StationData.kt` | Kotlin mirror of the published JSON (schema v1) + parser |
 | `java/…/data/StationRepository.kt` | Picks the source (published copy or MIMIT), downloads, cleans MIMIT's files with `:core`, validates, file cache |
 | `java/…/data/RefreshPolicy.kt` | When to contact a server |
 | `java/…/data/DataSource.kt` | The two sources: the published copy (GitHub Pages) and MIMIT's two files; `DataOrigin` |
-| `java/…/data/RemoteFetcher.kt` | HTTP downloads (`HttpURLConnection`, gzip, timeouts, `Range` for MIMIT's date line) |
+| `java/…/data/RemoteFetcher.kt` | HTTP downloads (`HttpURLConnection`, gzip, timeouts, `Range` for MIMIT's date line, file sizes for the progress) |
 | `java/…/map/StationLayers.kt` | Stations as clustered markers (count in the circle, "from" price pill), selection ring, tap handling (cluster or pill → zoom in, station → select) |
 | `java/…/map/LabelLanguage.kt` | Map place names in the app language |
 | `java/…/map/StationIcons.kt` | Marker icons per price class (colour + shape), also used by the legend |
@@ -438,9 +440,6 @@ English):
 | State | Text | Width |
 |---|---|---|
 | Start-up, reading the cache (`ReadingCache`) | "Caricamento…" / "Loading…" | 256 / 170, spinner row |
-| No cache, downloading | "Download prezzi…" / "Downloading prices…" | 323 / 381, spinner row |
-| No cache, no answer (+ Retry) | "Nessuna connessione" / "No connection" | 395 / 261 |
-| No cache, download failed (+ Retry) | "Download non riuscito" / "Download failed" | 403 / 288 |
 | Data shown, offline | "Offline: prezzi salvati" / "Offline: saved prices" | 377 / 366 |
 | Data shown, check failed | "Verifica non riuscita" / "Update check failed" (Settings → Data says it in full) | 364 / 355 |
 | Newer app needed | "Aggiorna l'app" / "Update the app" | 259 / 274 |
@@ -450,21 +449,64 @@ English):
 Widths were computed with the phone's Roboto (`/system/fonts`) and
 the Material 3 type styles, calibrated on screen ("Prezzi di ieri" 212 px,
 "Gasolio · Servito" 286 px, "Caricamento…" pill 6 px narrower than computed),
-and checked with screenshots for "Caricamento…", "Download prezzi…" (cache
-moved aside on FuelUp Dev), "Nessuna connessione" (no cache, airplane mode)
-and "Prezzi di ieri". A new or reworded pill text needs the same check.
+and checked with screenshots for "Caricamento…" and "Prezzi di ieri". A new
+or reworded pill text needs the same check. Without prices, the download and
+its errors are in the first-run card instead (below), which has no such limit.
 
 **On a 360 dp wide phone** (100% font; the Redmi is ~393 dp) the same widths
 leave less room (computed, not fixed): with "Benzina/Gasolio · Servito" the
-button drops below the pill for "Download prezzi…", "Nessuna connessione",
-"Download non riuscito" (also with the Self labels), "Offline: prezzi
+button drops below the pill for "Offline: prezzi
 salvati", "Verifica non riuscita", "Nuovi prezzi in ritardo" (also with
 Benzina · Self), "Prezzi di dom 01/01"-style dates (Benzina · Servito; with
 the refresh spinner beside them, every petrol/diesel label). In English
-"Downloading prices…" and dates next to the spinner (every petrol/diesel
-label), and "Prices of Mon, May 10"-style dates (Served labels). Fit there:
+dates next to the spinner (every petrol/diesel label), and "Prices of Mon, May 10"-style dates (Served labels). Fit there:
 "Caricamento…" / "Loading…", "Prezzi di ieri" / "Yesterday's prices" (without
 the spinner), "Aggiorna l'app", and everything next to Metano/GPL/GNL.
+
+**First-run progress** (issue #19, `ui/map/FirstRunCard.kt`). When there are
+no prices on the phone (first start, or a cache that can't be read) and the
+start-up has read the cache, a card takes the date pill's place:
+
+| State | Italiano | English |
+|---|---|---|
+| Downloading (+ bar) | "Download prezzi… 42%" | "Downloading prices… 42%" |
+| Size unknown (indeterminate bar) | "Download prezzi…" | "Downloading prices…" |
+| Files in: checks, cleaning, reading, ranking, map data | "Preparazione prezzi…" | "Preparing prices…" |
+| No answer (+ Retry) | "Nessuna connessione" | "No connection" |
+| Failed (+ Retry) | "Download non riuscito" | "Download failed" |
+| Newer app needed | "Aggiorna l'app" | "Update the app" |
+
+- The percentage is one number for the whole download: MIMIT's two files
+  together (their `Content-Length`, sent by MIMIT), or the copy's
+  `stations.json` against `meta.json`'s `bytes` (counted after gzip is undone:
+  Android drops the `Content-Length` of a compressed answer). Whole percents,
+  never going back; shown once both sizes are known (a fast file may already be
+  done by then, so it doesn't always start at 0 %). A fallback to the other
+  source (rule 4) starts again from 0 %: rare, and honest. "Preparing" lasts
+  from the last byte until the map has the stations (MIMIT path: ~3.5–4 s of
+  cleaning, parsing, ranking and map data on the Redmi, see "Performance").
+- The ViewModel keeps the progress only while no prices are on screen: a
+  background refresh over saved prices doesn't recompose the map screen at
+  every percent.
+- Errors are in `colorScheme.error` (the accepted exception: no prices on
+  screen), Retry under the text, on the right: beside it, the text wrapped
+  mid-word at 130% font. The normal start-up keeps the "Caricamento…" pill, so
+  the card never flashes when there is a cache (checked with a screen recording).
+- Layout (`MapTopControls`): portrait, the card fills the row beside the fuel
+  button; with less than 180 dp left (its margins included) the fuel button
+  goes under it, on the right. Wide: in the pill's place, centred between gear
+  and fuel button, at most 480 dp. The fuel button stays usable: a fuel picked
+  during the download is the one ranked when the prices arrive. `topControlsPx`
+  includes the card, so camera fits keep clear of it.
+- TalkBack: the text line is a polite live region and stays one node in every
+  state, so a phase change is announced; the percent text is hidden from it
+  (the bar's own progress semantics carry the number), so not every percent is.
+  Not yet heard with TalkBack on a phone.
+- Checked on the Redmi (21 Dec 2026, test server with `rate=300`): MIMIT and
+  copy paths, failure → Retry, no connection → Retry, fuel button during the
+  download, 130% font (at 100% the card is ~200 dp beside "Benzina · Self";
+  at 130% 181 dp, so "Download prezzi…" wraps beside the button), dark,
+  landscape, English.
 
 **Update data now** (Settings → Data) skips rule 1: it always asks, then
 follows rules 2–5, and shows the outcome (updated / already up to date /
@@ -501,7 +543,9 @@ curl 'http://127.0.0.1:8099/set?copy=empty&mimit=silent'   # change the behaviou
 ```
 
 The modes are listed at the top of the script. `delay=20` makes each data file
-wait 20 s, to try the app while the first download runs. Turning the radios off
+wait 20 s, to try the app while the first download runs; `rate=300` sends each
+data file at 300 KB/s (MIMIT's two files in ~13 s, the uncompressed copy in
+~18 s), to watch the first-run card's percentage. Turning the radios off
 doesn't cut this build off (`adb reverse` goes over USB): remove the reverse
 instead, or use a plain debug build for a real offline test. Without `-PmimitUrl` the app
 uses the real MIMIT. The server prints every request, so a file downloaded twice
