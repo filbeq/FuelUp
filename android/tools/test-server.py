@@ -14,6 +14,8 @@ mimit  ok | 500 | silent | cut | baddate
 copy_date, mimit_date   the data date each source claims (default: yesterday)
 delay  seconds (0-25) before each data file starts, so there is time to use the
        app during a download; date checks stay fast. The app gives up after 30 s.
+rate   KB/s for each data file (0 = as fast as possible), to watch the download's
+       progress; e.g. rate=200 sends MIMIT's two files in ~20 s.
 
 Each data request is printed, so a download made twice shows. Python stdlib only.
 """
@@ -35,9 +37,10 @@ MODES = {
     "mimit": {"ok", "500", "silent", "cut", "baddate"},
     "delay": {str(seconds) for seconds in range(26)},
 }
+NUMBERS = {"rate"}  # any whole number
 
 yesterday = str(datetime.date.today() - datetime.timedelta(days=1))
-state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday, "delay": "0"}
+state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday, "delay": "0", "rate": "0"}
 
 
 def copy_files(folder):
@@ -73,7 +76,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def change(self, changes):
         for key, value in changes.items():
-            if key not in state or value not in MODES.get(key, {value}):
+            valid = value.isdigit() if key in NUMBERS else value in MODES.get(key, {value})
+            if key not in state or not valid:
                 return self.send_error(400, f"unknown {key}={value}")
         state.update(changes)
         print(f"--- {state}", flush=True)
@@ -91,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b"")
         if mode == "sha":
             stations = stations[:-1] + b" "
-        self.reply(stations, cut=mode == "cut")
+        self.reply(stations, cut=mode == "cut", throttle=True)
 
     def mimit(self, name, start):
         mode = state["mimit"]
@@ -105,13 +109,25 @@ class Handler(BaseHTTPRequestHandler):
         if start:
             return self.reply(body[: int(start.rsplit("-", 1)[1]) + 1], code=206)
         time.sleep(int(state["delay"]))
-        self.reply(body, cut=mode == "cut")
+        self.reply(body, cut=mode == "cut", throttle=True)
 
-    def reply(self, body, code=200, cut=False):
+    def reply(self, body, code=200, cut=False, throttle=False):
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body[: len(body) // 2] if cut else body)
+        sent = body[: len(body) // 2] if cut else body
+        rate = int(state["rate"]) * 1024 if throttle else 0
+        if rate:
+            chunk = max(rate // 10, 1)  # ten pieces a second
+            try:
+                for start in range(0, len(sent), chunk):
+                    self.wfile.write(sent[start : start + chunk])
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except (BrokenPipeError, ConnectionResetError):  # the app stopped this file
+                pass
+        else:
+            self.wfile.write(sent)
         self.close_connection = True
 
     def close_silently(self):
