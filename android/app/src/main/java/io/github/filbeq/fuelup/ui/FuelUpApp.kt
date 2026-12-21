@@ -25,6 +25,8 @@ import io.github.filbeq.fuelup.ui.map.MapViewModel
 import io.github.filbeq.fuelup.ui.map.NearMeViewModel
 import io.github.filbeq.fuelup.ui.settings.SettingsScreen
 import io.github.filbeq.fuelup.ui.settings.SettingsViewModel
+import io.github.filbeq.fuelup.ui.tutorial.TutorialScreen
+import io.github.filbeq.fuelup.ui.tutorial.TutorialViewModel
 import kotlinx.serialization.Serializable
 
 /** The app's screens. The back stack is a list of these (Navigation 3). */
@@ -46,6 +48,9 @@ data object AboutRoute : NavKey
  * "near me" list) stays alive and is back at once, without a ~1 s reload. The
  * map's own back-stack entry is an empty placeholder.
  *
+ * On a first run the tutorial ([TutorialScreen]) covers all of it while the
+ * prices download underneath.
+ *
  * The map is not paused while covered: MapLibre draws only when something
  * changes, so an idle map behind Settings costs next to nothing, and pausing it
  * made it flash dark on the way back after the app had been in the background.
@@ -55,6 +60,7 @@ fun FuelUpApp(
     mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
     settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     nearMeViewModel: NearMeViewModel = viewModel(),
+    tutorialViewModel: TutorialViewModel = viewModel(factory = TutorialViewModel.Factory),
 ) {
     val mapState by mapViewModel.state.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
@@ -74,8 +80,10 @@ fun FuelUpApp(
         }
         if (granted) nearMeViewModel.locateOnLaunch()
     }
+    // The first-run tutorial (issue #19), over everything while the prices download.
+    var tutorialOpen by rememberSaveable { mutableStateOf(tutorialViewModel.showAtStart) }
     // Another screen is on top: the map gives up Back and accessibility.
-    val mapCovered = backStack.last() != MapRoute
+    val mapCovered = backStack.last() != MapRoute || tutorialOpen
 
     Box {
         MapScreen(
@@ -134,5 +142,16 @@ fun FuelUpApp(
                 }
             },
         )
+        // An overlay, not a back-stack entry: Back on its first page is then the
+        // system's own (leave the app), predictive back included.
+        if (tutorialOpen) {
+            TutorialScreen(
+                choice = mapState.choice,
+                onDone = {
+                    tutorialViewModel.finish()
+                    tutorialOpen = false
+                },
+            )
+        }
     }
 }

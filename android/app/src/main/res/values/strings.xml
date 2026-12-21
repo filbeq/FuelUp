@@ -225,4 +225,22 @@
     <string name="favorite_missing_since">Not in the data since %1$s</string>
     <string name="favorite_at_spot_now">At this spot now: %1$s</string>
     <string name="action_reset_north">Reset to north</string>
+
+    <!-- First-run tutorial (issue #19): a title and at most one very short line per page -->
+    <string name="tutorial_skip">Skip</string>
+    <string name="tutorial_next">Next</string>
+    <string name="tutorial_start">Start now</string>
+    <string name="tutorial_page">Page %1$d of %2$d</string>
+    <string name="tutorial_colors_title">Green is cheap, red isn\'t</string>
+    <string name="tutorial_colors_line">Compared with nearby stations.</string>
+    <string name="tutorial_fuel_title">Your fuel</string>
+    <string name="tutorial_fuel_line">Tap to change it.</string>
+    <string name="tutorial_date_title">Yesterday\'s prices</string>
+    <string name="tutorial_date_line">They may have changed at the pump.</string>
+    <string name="tutorial_search_title">Search, or look around you</string>
+    <string name="tutorial_ready_title">Ready?</string>
+    <!-- Over the invented stations of the search page, so they aren't taken for real ones; their names are Italian street names in every language -->
+    <string name="tutorial_example">Example</string>
+    <string name="tutorial_example_station_1" translatable="false">Via Roma</string>
+    <string name="tutorial_example_station_2" translatable="false">Viale Europa</string>
 </resources>
