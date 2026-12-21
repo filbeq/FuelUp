@@ -43,6 +43,13 @@ class AutoCamera private constructor(
 
     fun stillWanted(request: Long): Boolean = request == latest
 
+    /**
+     * For a move the app decides on its own, not asked for by the user (the
+     * selected station kept in view after a rotation): the request, for
+     * [stillWanted]. Not a user action, so it cancels nothing already asked for.
+     */
+    fun mark(): Long = latest
+
     /** The user asked for the "near me" circle (the location button, another radius): framed again, whatever was there. */
     fun askCircle() {
         circleAsked = ++latest

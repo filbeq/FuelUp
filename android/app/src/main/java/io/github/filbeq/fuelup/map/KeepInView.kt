@@ -6,6 +6,14 @@ package io.github.filbeq.fuelup.map
  */
 object KeepInView {
     /**
+     * True if the point ([x], [y]) is at least [marginPx] inside the part of a
+     * [width] × [height] view that [insets] leave free.
+     */
+    fun inside(x: Float, y: Float, width: Int, height: Int, insets: AreaInsets, marginPx: Float): Boolean =
+        x >= insets.left + marginPx && x <= width - insets.right - marginPx &&
+            y >= insets.top + marginPx && y <= height - insets.bottom - marginPx
+
+    /**
      * How far a point at [pos] on one axis must move to lie between [low] and
      * [high]: 0 if it already does; to the middle of them if there's no room
      * between them ([low] > [high]).

@@ -86,6 +86,12 @@ sealed interface CameraMove {
     data class Reveal(val lat: Double, val lon: Double, val leftPx: Int, val topPx: Int) : CameraMove
 
     /**
+     * If the point isn't in the free part of the map (inside [insets]), pan just
+     * enough to bring it in, clear of the edges; same zoom. Else don't move.
+     */
+    data class BringIntoView(val lat: Double, val lon: Double, val insets: AreaInsets) : CameraMove
+
+    /**
      * Frame all [points] (`[lat, lon]` pairs, e.g. a municipality's stations) in the free
      * area inside [topPx], [bottomPx] and [leftPx], zoomed in at most to [maxZoom].
      */
@@ -148,6 +154,15 @@ fun MapLibreMap(
     areaInsets: AreaInsets,
     /** The free part of the map (inside [areaInsets]) whenever the camera stops. */
     onAreaIdle: (MapArea) -> Unit,
+    /** A point to watch (the selected station, `lat` to `lon`), or null. */
+    watchedPoint: Pair<Double, Double>?,
+    /** What covers the map's edges, for [onWatchedVisible]. */
+    watchedInsets: AreaInsets,
+    /**
+     * Whether [watchedPoint] is in the free part of the map (inside [watchedInsets]):
+     * whenever the camera stops, and when the point or the insets change.
+     */
+    onWatchedVisible: (Boolean) -> Unit,
     /** Latest camera move asked for, or null. */
     cameraCommand: CameraCommand?,
     modifier: Modifier = Modifier,
@@ -162,6 +177,9 @@ fun MapLibreMap(
     val currentOnBearingTilt = rememberUpdatedState(onBearingTilt)
     val currentAreaInsets = rememberUpdatedState(areaInsets)
     val currentOnAreaIdle = rememberUpdatedState(onAreaIdle)
+    val currentWatchedPoint = rememberUpdatedState(watchedPoint)
+    val currentWatchedInsets = rememberUpdatedState(watchedInsets)
+    val currentOnWatchedVisible = rememberUpdatedState(onWatchedVisible)
     val currentLocationColor = rememberUpdatedState(locationColor)
     val currentLocationHalo = rememberUpdatedState(locationHalo)
     // The style currently on screen, once fully loaded (null while loading).
@@ -217,6 +235,9 @@ fun MapLibreMap(
                     val centre = map.projection.fromScreenLocation(PointF(width / 2f, height / 2f))
                     currentOnCameraIdle.value(MapCamera(centre.latitude, centre.longitude, map.cameraPosition.zoom))
                     currentOnAreaIdle.value(freeArea(map, width, height, currentAreaInsets.value))
+                    currentWatchedPoint.value?.let { point ->
+                        currentOnWatchedVisible.value(isInFreeArea(map, point, width, height, currentWatchedInsets.value))
+                    }
                 }
             }
         }
@@ -264,9 +285,18 @@ fun MapLibreMap(
         loadedStyle?.let { UserLocationLayers.setData(it, userPosition, searchRadiusKm) }
     }
 
+    LaunchedEffect(watchedPoint, watchedInsets) {
+        val point = watchedPoint ?: return@LaunchedEffect
+        mapView.getMapAsync { map ->
+            if (mapView.width > 0 && mapView.height > 0) {
+                currentOnWatchedVisible.value(isInFreeArea(map, point, mapView.width, mapView.height, watchedInsets))
+            }
+        }
+    }
+
     LaunchedEffect(cameraCommand) {
         val move = cameraCommand?.move ?: return@LaunchedEffect
-        mapView.getMapAsync { map -> moveCamera(map, move) }
+        mapView.getMapAsync { map -> moveCamera(map, move, mapView.width, mapView.height) }
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -311,7 +341,13 @@ private fun freeArea(map: MapLibreMap, width: Int, height: Int, insets: AreaInse
     )
 }
 
-private fun moveCamera(map: MapLibreMap, move: CameraMove) {
+/** True if [point] (`lat` to `lon`) is in the free part of the map, its selection ring whole. */
+private fun isInFreeArea(map: MapLibreMap, point: Pair<Double, Double>, width: Int, height: Int, insets: AreaInsets): Boolean {
+    val screen = map.projection.toScreenLocation(LatLng(point.first, point.second))
+    return KeepInView.inside(screen.x, screen.y, width, height, insets, RING_RADIUS_DP * Resources.getSystem().displayMetrics.density)
+}
+
+private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: Int) {
     val density = Resources.getSystem().displayMetrics.density
     when (move) {
         is CameraMove.FitCircle -> {
@@ -367,6 +403,17 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove) {
             val dy = KeepInView.shiftInto(point.y, move.topPx + margin, Float.POSITIVE_INFINITY)
             pan(map, dx, dy)
         }
+        is CameraMove.BringIntoView -> {
+            val point = map.projection.toScreenLocation(LatLng(move.lat, move.lon))
+            val insets = move.insets
+            if (width == 0 || height == 0) return
+            if (KeepInView.inside(point.x, point.y, width, height, insets, RING_RADIUS_DP * density)) return
+            // Like Reveal, clear of the edges so the marker isn't squeezed against them.
+            val margin = REVEAL_MARGIN_DP * density
+            val dx = KeepInView.shiftInto(point.x, insets.left + margin, width - insets.right - margin)
+            val dy = KeepInView.shiftInto(point.y, insets.top + margin, height - insets.bottom - margin)
+            pan(map, dx, dy)
+        }
     }
 }
 
@@ -383,6 +430,9 @@ private fun pan(map: MapLibreMap, dx: Float, dy: Float) {
 }
 
 private const val REVEAL_MARGIN_DP = 48
+
+/** The selection ring's radius (see StationLayers): a station counts as visible when all of it is. */
+private const val RING_RADIUS_DP = 13
 
 /** Room around a framed municipality, so its outermost stations aren't squeezed against the edges. */
 private const val FIT_MARGIN_DP = 32

@@ -126,4 +126,37 @@ class AutoCameraTest {
         restored.askCircle()
         assertEquals(FIT, restored.circleMove(1, 10, measured = true))
     }
+
+    @Test
+    fun rotationMarkCancelsNoPendingRequest() {
+        // Issue #16: keeping the selected station in view isn't a user action.
+        camera.askCircle()
+        val search = camera.ask()
+        val rotated = camera.rotated()
+        val keep = rotated.mark()
+        assertTrue(rotated.stillWanted(search))
+        assertTrue(rotated.stillWanted(keep))
+    }
+
+    @Test
+    fun rotationMarkLeavesALaterCircleToBeFramed() {
+        // A fresher launch fix arriving just after a rotation still frames an untouched map.
+        assertEquals(FIT, camera.circleMove(1, 5, measured = true))
+        val rotated = camera.rotated()
+        rotated.mark()
+        assertEquals(FIT, rotated.circleMove(2, 5, measured = true))
+    }
+
+    @Test
+    fun userMoveAfterTheRotationCancelsTheKeepInView() {
+        val dragged = camera.rotated()
+        val keep = dragged.mark()
+        dragged.userMoved()
+        assertFalse(dragged.stillWanted(keep))
+        // A search result picked while the layout settles wins too.
+        val searched = camera.rotated()
+        val mark = searched.mark()
+        searched.ask()
+        assertFalse(searched.stillWanted(mark))
+    }
 }

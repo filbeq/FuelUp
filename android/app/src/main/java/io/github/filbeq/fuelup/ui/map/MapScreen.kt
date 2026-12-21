@@ -546,6 +546,49 @@ fun MapScreen(
     }
     val moveCamera = { move: CameraMove -> cameraCommand = CameraCommand(id = (cameraCommand?.id ?: 0) + 1, move = move) }
 
+    // Issue #16: the selected station kept in view across a rotation. The map
+    // tells whether it's in the free part (beside the side panel, between the top
+    // controls and a collapsed sheet: an expanded sheet isn't a move of the map).
+    // Saved, so the screen rebuilt after a rotation knows how it was before.
+    val stationInsets = AreaInsets(
+        left = if (wide) panelCoverPx else safeLeftPx,
+        top = topControlsPx,
+        right = safeRightPx,
+        bottom = if (wide) navBarPx else handleHeightPx + headerHeightPx + navBarPx,
+    )
+    val stationInsetsMeasured = mapHeightPx > 0 && topControlsPx > 0 && (wide || (handleHeightPx > 0 && headerHeightPx > 0))
+    var selectedVisible by rememberSaveable { mutableStateOf(false) }
+    // As it was before this screen was built: the new map checks again at once, for its own layout.
+    val selectedVisibleBefore = remember { selectedVisible }
+    // Once per screen built (a rotation, a theme or language change, a restored
+    // app): a station that was in view is brought back into view, with the
+    // smallest pan. Not a user action, so it cancels no camera move asked for; a
+    // user action since cancels it. Open for a short while, and done again
+    // whenever the free area changes in that time: the new layout settles over a
+    // few frames (the window insets arrive after the first one).
+    var keepRequest by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        if (selectedStationId == null || !selectedVisibleBefore) return@LaunchedEffect
+        keepRequest = autoCamera.mark()
+        delay(KEEP_IN_VIEW_WINDOW_MS)
+        keepRequest = null
+    }
+    LaunchedEffect(keepRequest, stationInsets, stationInsetsMeasured, details) {
+        val request = keepRequest ?: return@LaunchedEffect
+        val station = details ?: return@LaunchedEffect
+        if (!stationInsetsMeasured) return@LaunchedEffect
+        awaitSheetSettled()
+        if (!autoCamera.stillWanted(request)) {
+            keepRequest = null
+            return@LaunchedEffect
+        }
+        // Brought in above the credits line and the my-location button too. (They
+        // don't count for "in view" before: the credits are see-through and the
+        // button is small, so a station beside them is still seen.)
+        val bottomRowPx = with(density) { BOTTOM_ROW.roundToPx() }
+        moveCamera(CameraMove.BringIntoView(station.lat, station.lon, stationInsets.copy(bottom = stationInsets.bottom + bottomRowPx)))
+    }
+
     // A station from the "near me" list or the search: selected as by a tap,
     // then shown in the free part of the map, zoomed in enough to show it alone
     // (unless the user moves the map while the sheet settles, as below).
@@ -791,6 +834,9 @@ fun MapScreen(
                 // The free part of the map, above a collapsed list and beside the side panel.
                 areaInsets = AreaInsets(left = panelCoverPx, top = topControlsPx, right = 0, bottom = listBottomPx),
                 onAreaIdle = onAreaIdle,
+                watchedPoint = details?.let { it.lat to it.lon },
+                watchedInsets = stationInsets,
+                onWatchedVisible = { selectedVisible = it },
                 cameraCommand = cameraCommand,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -965,6 +1011,9 @@ private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOC
 /** Zoom at which stations show one by one (clusters end at 13). */
 private const val STATION_ZOOM = 14.0
 
+/** The credits line and the my-location button above it, at the bottom of the free map. */
+private val BOTTOM_ROW = 40.dp + 56.dp
+
 /** Room the credits, the my-location button and the compass (and margins) need below the top controls. */
 private val LIFT_CLEARANCE = 200.dp
 
@@ -973,6 +1022,12 @@ private const val TURNED_DEGREES = 0.5f
 
 /** Longest wait for the sheet to stop moving before a camera move. */
 private const val SHEET_SETTLE_TIMEOUT_MS = 1_500L
+
+/**
+ * How long after a rotation the selected station is kept in view as the layout
+ * settles (in a restored app, the prices must be loaded first: ~1.6 s).
+ */
+private const val KEEP_IN_VIEW_WINDOW_MS = 5_000L
 
 /** Longest wait for the camera to stop on a searched municipality before listing what's in view. */
 private const val AREA_FIT_TIMEOUT_MS = 2_000L
