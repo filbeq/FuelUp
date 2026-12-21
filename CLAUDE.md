@@ -8,6 +8,12 @@ The owner is not an Android developer. Prefer simple, conventional solutions
 over clever ones, explain non-obvious decisions briefly, and keep every change
 small enough to be tested on a real phone before moving on.
 
+Whenever a rule filters data or what the UI shows (cleaning, fuel choice,
+ranking, search), count what it leaves out entirely and look at a few
+examples before accepting it. #23 came from a step-6 filter ("standard
+product per type") whose exclusions were never counted: stations selling
+diesel only as HVO or another non-standard product were hidden.
+
 ## Repository & git workflow
 
 - Monorepo on GitHub:
@@ -668,7 +674,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#19, #21), 0.5.0 (#8). Next: 0.4.0: #19; and
+Milestones (open issues): 0.4.0: #7, #13, #19 (done: #15–#18, #20, #21);
+0.4.1 (start-up and rendering performance, no new features): #14, #22;
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #19; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 

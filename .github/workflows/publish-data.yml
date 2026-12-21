@@ -6,16 +6,18 @@ name: Publish fuel data
 # means something we publish is broken. Rules in
 # pipeline/fuel_pipeline/freshness.py.
 #
-# - MIMIT unreachable (it has answered only Italian IPs since 16 Oct 2026):
-#   every run is green, with a warning. Phones in Italy download directly.
+# - MIMIT unreachable (it answered only Italian IPs from 16 Oct to 3 Dec 2026,
+#   issue #4; occasional timeouts since): the run is green, with a warning.
+#   Phones in Italy download directly.
 # - MIMIT reachable but publishing has failed for over a day: only the first
 #   run that starts each day builds (one failure email a day, not one per run).
 # - Publishing works again after such a gap: a comment on issue #4 says so.
 
 on:
   schedule:
-    # MIMIT publishes the new files around 06:45 UTC. GitHub starts scheduled
-    # runs hours late (about 5 h in Oct 2026) or drops about half of them, so
+    # MIMIT publishes the new files around 08:45 Italian time (07:45 UTC in
+    # winter). GitHub starts scheduled runs hours late (Oct 2026: about 5 h,
+    # about half dropped; Dec 2026: 5-21 h, none dropped, issue #24), so
     # four tries; 13:10 UTC is after the alarm's 14:00 Italian deadline in
     # summer and winter time. Off the hour (the scheduler's busiest time).
     # Runs with nothing new stop after the "check" job, in about 20 seconds.
@@ -178,7 +180,8 @@ jobs:
         run: python -m fuel_pipeline.freshness check ${PUBLISHED_DATE:+--published-date "$PUBLISHED_DATE"}
 
   # Publishing works again after over a day without new data (e.g. MIMIT
-  # unblocked GitHub): a comment on issue #4, so the owner gets a notification.
+  # unblocked GitHub on 3 Dec 2026): a comment on issue #4, so the owner gets a
+  # notification. Late scheduled runs alone can trigger it too (issue #24).
   resumed:
     needs: [check, deploy]
     if: needs.deploy.result == 'success' && needs.check.outputs.stale == 'true'

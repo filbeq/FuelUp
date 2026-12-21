@@ -33,8 +33,9 @@ cli/build/install/fuel-data/bin/fuel-data --prices data/prezzo_alle_8.csv \
 Downloads go to `data/`, output goes to `out/`; both are git-ignored. Each run logs
 what was dropped or fixed, by reason, with sample station ids. The exit code is 1
 (and nothing is written) if a download fails, the file format changed, or the data
-looks broken (see *Safety checks*). MIMIT answers only Italian IP addresses
-(since 16 Oct 2026).
+looks broken (see *Safety checks*). MIMIT answered only Italian IP addresses
+from 16 Oct to 3 Dec 2026 (issue #4); since then it answers GitHub's runners
+again, with occasional timeouts.
 
 ## Source data
 
