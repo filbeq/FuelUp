@@ -122,7 +122,7 @@ fun FuelUpApp(
                         lastChecked = mapState.lastChecked,
                         currentPricesAt = mapState.snapshot?.meta?.pricesAt,
                         origin = mapState.snapshot?.origin,
-                        mimitUnreachable = mapState.mimitUnreachable == true,
+                        showMimitNote = mapState.showMimitNote,
                         lastCheckFailed = mapState.status == DataStatus.Failed,
                         onUpdateNow = mapViewModel::updateNow,
                         onOpenAbout = { backStack.add(AboutRoute) },

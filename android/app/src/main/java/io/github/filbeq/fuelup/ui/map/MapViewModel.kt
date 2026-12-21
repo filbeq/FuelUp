@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.filbeq.fuelup.BuildConfig
 import io.github.filbeq.fuelup.PerfLog
 import io.github.filbeq.fuelup.data.AppSettingsStore
+import io.github.filbeq.fuelup.data.DataOrigin
 import io.github.filbeq.fuelup.data.FavoriteStation
 import io.github.filbeq.fuelup.data.Favorites
 import io.github.filbeq.fuelup.data.FavoritesStore
@@ -52,15 +53,22 @@ data class MapUiState(
     val ranking: Map<Int, RankedPrice> = emptyMap(),
     /** When the server was last asked for new data (null = never). */
     val lastChecked: Instant? = null,
-    /** The last attempt to reach MIMIT got no answer (as from outside Italy); null = not tried yet. */
-    val mimitUnreachable: Boolean? = null,
+    /** See [StationRepository.onlyMimitSilent]. */
+    val onlyMimitSilent: Boolean = false,
     /** "Update data now" in Settings. */
     val manualUpdate: ManualUpdate = ManualUpdate.Idle,
     /** Search over [snapshot]; null until built (off the main thread, after the map data). */
     val search: StationSearch? = null,
     /** Starred stations, newest first; kept on the phone (see [FavoritesStore]). */
     val favorites: List<FavoriteStation> = emptyList(),
-)
+) {
+    /**
+     * Settings → Data says that the Ministry only answers from Italy and the
+     * prices come from FuelUp's copy: only when a block is plausible and the
+     * prices on screen really are the copy's (issue #15).
+     */
+    val showMimitNote: Boolean get() = onlyMimitSilent && snapshot?.origin == DataOrigin.PAGES
+}
 
 /** State of the "Update data now" button in Settings. */
 sealed interface ManualUpdate {
@@ -246,7 +254,7 @@ class MapViewModel(
                 RefreshResult.Offline -> it.copy(status = DataStatus.Offline)
                 RefreshResult.Failed -> it.copy(status = DataStatus.Failed)
                 RefreshResult.UpdateRequired -> it.copy(status = DataStatus.UpdateRequired)
-            }.copy(lastChecked = lastChecked, mimitUnreachable = repository.mimitUnreachable ?: it.mimitUnreachable)
+            }.copy(lastChecked = lastChecked, onlyMimitSilent = repository.onlyMimitSilent)
         }
         if (result is RefreshResult.Updated) {
             refreshFavorites(result.snapshot)

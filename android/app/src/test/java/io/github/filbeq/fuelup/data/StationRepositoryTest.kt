@@ -152,6 +152,7 @@ class StationRepositoryTest {
         val repo = repository()
         assertEquals(RefreshResult.Offline, repo.refresh(null))
         assertNull(repo.loadCached())
+        assertFalse(repo.onlyMimitSilent)
     }
 
     @Test
@@ -240,7 +241,7 @@ class StationRepositoryTest {
             listOf("meta.json", "$MIMIT_PRICES (start)", MIMIT_PRICES, MIMIT_STATIONS),
             server.requests,
         )
-        assertEquals(false, repo.mimitUnreachable)
+        assertFalse(repo.onlyMimitSilent)
         val cached = repo.loadCached()!!
         assertEquals(DataOrigin.MIMIT, cached.origin)
         assertEquals("2026-10-01", cached.meta.dataDate)
@@ -283,7 +284,7 @@ class StationRepositoryTest {
         val result = repo.refresh(null)
 
         assertEquals(DataOrigin.PAGES, (result as RefreshResult.Updated).snapshot.origin)
-        assertEquals(true, repo.mimitUnreachable)
+        assertTrue(repo.onlyMimitSilent)
     }
 
     @Test
@@ -294,7 +295,7 @@ class StationRepositoryTest {
         server.mimitFailure = SocketTimeoutException("connect timed out")
 
         assertEquals(RefreshResult.UpToDate, repo.refresh(repo.loadCached()))
-        assertEquals(true, repo.mimitUnreachable)
+        assertTrue(repo.onlyMimitSilent)
         assertEquals(now, repo.lastMetaCheck())
     }
 
@@ -308,7 +309,7 @@ class StationRepositoryTest {
         val result = repo.refresh(null)
 
         assertEquals(DataOrigin.PAGES, (result as RefreshResult.Updated).snapshot.origin)
-        assertEquals(false, repo.mimitUnreachable)
+        assertFalse(repo.onlyMimitSilent)
         assertEquals(listOf("last_meta_check", "meta.json", "origin", "stations.json"), dir.list()!!.sorted())
     }
 
@@ -356,6 +357,76 @@ class StationRepositoryTest {
         server.mimit = mimitFiles("2026-10-02")
         val result = repository().refresh(null)
         assertEquals(DataOrigin.MIMIT, (result as RefreshResult.Updated).snapshot.origin)
+    }
+
+    // The Settings note "the Ministry only answers from Italy" (issue #15): only
+    // when MIMIT gave no answer while the published copy's site did.
+
+    @Test
+    fun goingOfflineClearsTheSilentMimitFlag() {
+        val repo = repository()
+        repo.refresh(null)
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        repo.refresh(repo.loadCached()) // MIMIT silent, the copy's site answers
+        assertTrue(repo.onlyMimitSilent)
+        server.failure = IOException("no route to host")
+        server.mimitFailure = IOException("no route to host")
+
+        assertEquals(RefreshResult.Offline, repo.refresh(repo.loadCached(), manual = true))
+        assertFalse(repo.onlyMimitSilent)
+    }
+
+    @Test
+    fun refreshThatDoesNotAskMimitClearsTheSilentMimitFlag() {
+        val repo = repository()
+        repo.refresh(null)
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        repo.refresh(repo.loadCached())
+        assertTrue(repo.onlyMimitSilent)
+        server.publish(dataset("2026-10-02")) // the newest possible date: MIMIT isn't asked
+        server.requests.clear()
+
+        assertTrue(repo.refresh(repo.loadCached(), manual = true) is RefreshResult.Updated)
+        assertEquals(listOf("meta.json", "stations.json"), server.requests)
+        assertFalse(repo.onlyMimitSilent)
+    }
+
+    @Test
+    fun refreshWithNoRequestKeepsTheSilentMimitFlag() {
+        val repo = repository()
+        repo.refresh(null)
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        repo.refresh(repo.loadCached())
+        server.requests.clear()
+        now = now.plusSeconds(60) // within the hour
+
+        repo.refresh(repo.loadCached())
+
+        assertEquals(emptyList<String>(), server.requests)
+        assertTrue(repo.onlyMimitSilent)
+    }
+
+    @Test
+    fun copySiteAnsweringWithAnErrorStillCountsAsAnswering() {
+        server.failure = ServerException(500)
+        val repo = repository()
+        assertEquals(RefreshResult.Failed, repo.refresh(null))
+        assertTrue(repo.onlyMimitSilent)
+    }
+
+    @Test
+    fun mimitAnsweringWithAnErrorIsNotSilent() {
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        val problems = listOf<Pair<String, () -> Unit>>(
+            "HTTP 500" to { server.mimitFailure = ServerException(500) },
+            "bad first line" to { server.mimit = "<html>" to "<html>" },
+        )
+        for ((what, problem) in problems) {
+            problem()
+            val repo = repository()
+            repo.refresh(repo.loadCached(), manual = true)
+            assertFalse(what, repo.onlyMimitSilent)
+        }
     }
 
     @Test
@@ -483,7 +554,8 @@ class StationRepositoryTest {
             assertEquals(what, expected, repo.refresh(repo.loadCached()))
             assertEquals(what, before, cacheFiles())
             assertNotNull(what, repo.loadCached())
-            assertEquals(what, true, repo.mimitUnreachable)
+            // A connection lost on the way says nothing about a block.
+            assertEquals(what, expected != RefreshResult.Offline, repo.onlyMimitSilent)
             assertEquals(what, listOf("meta.json", "stations.json", "$MIMIT_PRICES (start)"), server.requests)
             assertNoTemporaryFiles(what)
         }
@@ -559,7 +631,7 @@ class StationRepositoryTest {
         val before = cacheFiles()
 
         assertEquals(RefreshResult.Offline, repo.refresh(repo.loadCached()))
-        assertEquals(false, repo.mimitUnreachable)
+        assertFalse(repo.onlyMimitSilent)
         assertEquals(before, cacheFiles())
     }
 

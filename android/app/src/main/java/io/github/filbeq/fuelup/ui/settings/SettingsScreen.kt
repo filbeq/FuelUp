@@ -77,8 +77,8 @@ fun SettingsScreen(
     currentPricesAt: String?,
     /** Where the prices shown came from (null: no data yet). */
     origin: DataOrigin?,
-    /** The last attempt to reach MIMIT got no answer (as from outside Italy). */
-    mimitUnreachable: Boolean,
+    /** Whether to say that the Ministry only answers from Italy (see [UpdateNowRow]). */
+    showMimitNote: Boolean,
     /** The last automatic check for new prices failed (the date pill's short "check failed"). */
     lastCheckFailed: Boolean,
     onUpdateNow: () -> Unit,
@@ -133,7 +133,7 @@ fun SettingsScreen(
             LanguageMenu(language, onLanguageChange, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
             SectionTitle(R.string.settings_data)
-            UpdateNowRow(dataUpdate, lastChecked, currentPricesAt, origin, mimitUnreachable, lastCheckFailed, onUpdateNow)
+            UpdateNowRow(dataUpdate, lastChecked, currentPricesAt, origin, showMimitNote, lastCheckFailed, onUpdateNow)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
@@ -157,8 +157,9 @@ private fun SectionTitle(@StringRes title: Int) {
 
 /**
  * "Update data now": asks the server even if today's data is already here, then
- * says what happened. Under it, where the prices shown came from, why MIMIT
- * can't be used (when it gave no answer) and when the server was last checked.
+ * says what happened. Under it, where the prices shown came from, why they
+ * aren't MIMIT's (when this network looks blocked, see
+ * [io.github.filbeq.fuelup.ui.map.MapUiState.showMimitNote]) and when the server was last checked.
  * If the app's own check failed, it says so in full here: the date pill only
  * has room for "check failed".
  */
@@ -168,7 +169,7 @@ private fun UpdateNowRow(
     lastChecked: Instant?,
     currentPricesAt: String?,
     origin: DataOrigin?,
-    mimitUnreachable: Boolean,
+    showMimitNote: Boolean,
     lastCheckFailed: Boolean,
     onUpdateNow: () -> Unit,
 ) {
@@ -209,7 +210,7 @@ private fun UpdateNowRow(
                         )
                     )
                 }
-                if (mimitUnreachable) Text(stringResource(R.string.settings_mimit_unreachable))
+                if (showMimitNote) Text(stringResource(R.string.settings_mimit_unreachable))
                 Text(checkedText)
             }
         },

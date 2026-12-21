@@ -73,11 +73,13 @@ class StationRepository(
     private val lastCheckFile = File(dir, "last_meta_check")
 
     /**
-     * Whether the last attempt to reach MIMIT got no answer at all (as from
-     * outside Italy), or null if MIMIT wasn't tried in this session.
+     * Whether, in the last refresh that contacted a server, MIMIT gave no answer
+     * while the published copy's site did: what a block of this network looks
+     * like (MIMIT answers only from Italy). False when neither answered, when
+     * the connection broke off, and when MIMIT didn't need to be asked.
      */
     @Volatile
-    var mimitUnreachable: Boolean? = null
+    var onlyMimitSilent = false
         private set
 
     /** The cached data, or null if there is none or it can't be read. */
@@ -116,6 +118,7 @@ class StationRepository(
 
         val pages = checkPages(now)
         val copy = pages as? PagesCheck.Found
+        onlyMimitSilent = false // set again below, if MIMIT is asked
         val failures = mutableListOf<RefreshResult>()
 
         // 1. The published copy, if it already has the newest possible date. MIMIT
@@ -131,6 +134,7 @@ class StationRepository(
         // 2. What is newer than the cache and not tried yet: the newest date first;
         // on the same date the copy, which is smaller (the sort keeps this order).
         val mimit = checkMimit(now)
+        onlyMimitSilent = mimit == MimitCheck.Unreachable && pages != PagesCheck.Offline
         val newerCopy = copy?.takeIf { failures.isEmpty() && isNewer(it.date, current) }
         val newerMimit = (mimit as? MimitCheck.Found)?.takeIf { isNewer(it.date, current) }
         val downloads = listOfNotNull(
@@ -144,7 +148,7 @@ class StationRepository(
         }
 
         // 3. Nothing downloaded.
-        return when {
+        val outcome = when {
             pages == PagesCheck.UpdateRequired || RefreshResult.UpdateRequired in failures -> RefreshResult.UpdateRequired
             failures.isNotEmpty() -> {
                 // Newer prices exist, but couldn't be had: offline if the connection broke
@@ -160,6 +164,9 @@ class StationRepository(
             pages == PagesCheck.Failed -> RefreshResult.Failed
             else -> RefreshResult.UpToDate
         }
+        // The connection broke off: MIMIT's silence says nothing about a block.
+        if (outcome == RefreshResult.Offline) onlyMimitSilent = false
+        return outcome
     }
 
     private fun isNewer(date: LocalDate, current: Snapshot?) = current == null || date.isAfter(current.dataDate)
@@ -204,19 +211,15 @@ class StationRepository(
     /** MIMIT's data date. */
     private fun checkMimit(now: Instant): MimitCheck = try {
         val date = timed("check MIMIT date") { mimitDate() }
-        mimitUnreachable = false
         lastCheckFile.writeText(now.toEpochMilli().toString())
         MimitCheck.Found(date)
     } catch (e: ServerException) {
-        mimitUnreachable = false // it answered
         trace("MIMIT: $e", 0)
         MimitCheck.Failed
     } catch (e: FormatError) {
-        mimitUnreachable = false
         trace("MIMIT format: ${e.message}", 0)
         MimitCheck.Failed
     } catch (e: IOException) {
-        mimitUnreachable = true
         trace("MIMIT unreachable: $e", 0)
         MimitCheck.Unreachable
     }
