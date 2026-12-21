@@ -853,11 +853,21 @@ new fuel choice or new data updates it. Back: station → list → closed. The
 my-location button switches back to near me; the user's position stays drawn
 (no circle).
 
-**Which area** (`data/MapArea.kt`): the free part of the map when the camera
-stops — below the top controls, above a collapsed list (its measured height,
-else 40% of the map), beside the side panel. Kept as four corners, so a
-rotated map works; a station is in it if it is inside them (in Web Mercator,
-where the screen's edges are straight lines).
+**Which area** (`data/MapArea.kt`): the free part of the map — below the top
+controls, above a collapsed list (its measured height, else 40% of the map),
+beside the side panel. Kept as four corners, so a rotated map works; a station
+is in it if it is inside them (in Web Mercator, where the screen's edges are
+straight lines).
+
+**When it is read** (issue #20): from the map at the moment it's needed
+(`MapViewport`), never kept from a camera stop. The layout changes over a map
+that stays still (after a first download the list appears and is measured, but
+the camera doesn't move), and a kept area then ends where the list used to be.
+A new list has a height of its own (an area list is shorter than "near me", a
+"zoom in" one has no rows), known only once it's laid out: in portrait the area
+is read a second time after the sheet settles, unless the user has acted since.
+Only once, because that height depends on the number of rows. So the station
+count can change just after the list opens.
 
 - **Municipality search:** the town's stations are framed above where the list
   will be, then the list shows that frame once the camera stops (so nearby

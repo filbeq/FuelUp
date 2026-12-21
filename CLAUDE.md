@@ -279,6 +279,8 @@ small enough to be tested on a real phone before moving on.
   its own line; "distances from the centre of the area" when no position and
   Distance order. Rows: municipality + distance when known. Exclusive with near
   me; FAB switches back; the launch fix doesn't replace an open area list.
+  The area is read from the map when needed (`MapViewport`), never kept from
+  a camera stop, and once more after a new list is laid out (issue #20).
   Measurements and test tips in DEVELOPMENT.md "Area list".
 - Favourites (step 8.6): star (`IconToggleButton`, outline/filled, ink blue,
   never yellow) after the station name in the sheet/panel. Listed when the
@@ -591,7 +593,7 @@ small enough to be tested on a real phone before moving on.
   (`StationLayers.fromPrice`).
 - No analytics, no tracking, no personal data collected.
 
-## Status (2026-12-14)
+## Status (2026-12-21)
 
 Steps 1–7 are done, committed and pushed; CI green. The app is in daily
 personal use on the test phone. Done in step 8 so far:
@@ -682,6 +684,10 @@ system's rotation animation takes the touches): unit-tested only.
 tilted map (see "Saved camera"); checked on the phone (45°/30° through both
 rotations and a theme change, compass reset, station brought into view and
 `Reveal` at 60°, flat map as before; a language change not tried).
+#20 (2026-12-21): the searched area read from the current layout (see "Area
+list"); it also affected town searches on a fresh start and after near me, not
+only the first download. Checked on the phone with the test server (old and new
+build, same steps); wide layout in phone landscape only.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -698,11 +704,6 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- (#20, left over from #17) On a first run, if the user moves the map during
-  the download and taps "Cerca in questa zona" without moving it again once the
-  prices arrive, a thin strip of map just above the list (~84 px on the test
-  phone) isn't searched: the list's height was still estimated when the area
-  was computed.
 - "Refused once, the system will ask again" permission path is untested on a
   device: on the test phone a single refusal was already final (USER_FIXED
   flag left by earlier grant/revoke tests). The "refused for good" path and
