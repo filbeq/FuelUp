@@ -31,7 +31,6 @@
 
     <!-- Stato dei dati (mappa) -->
     <string name="status_reading_cache">Caricamento…</string>
-    <string name="status_loading">Download prezzi…</string>
     <string name="status_prices_at">Prezzi di %1$s</string>
     <string name="status_prices_today">Prezzi di oggi</string>
     <string name="status_prices_yesterday">Prezzi di ieri</string>
@@ -46,11 +45,15 @@
     <string name="prices_time_pattern">H:mm</string>
     <string name="status_offline">Offline: prezzi salvati</string>
     <string name="status_update_failed">Verifica non riuscita</string>
-    <string name="error_no_connection">Nessuna connessione</string>
-    <string name="error_download_failed">Download non riuscito</string>
     <string name="status_update_required">Aggiorna l\'app</string>
     <string name="error_update_required">Serve una versione più recente di FuelUp per leggere i prezzi aggiornati. Aggiorna l\'app.</string>
     <string name="action_retry">Riprova</string>
+
+    <!-- First-run card: no prices on the phone yet (download, failure). One short line each. -->
+    <string name="status_loading">Download prezzi…</string>
+    <string name="status_preparing">Preparazione prezzi…</string>
+    <string name="error_no_connection">Nessuna connessione</string>
+    <string name="error_download_failed">Download non riuscito</string>
 
     <!-- Scheda distributore -->
     <string name="fuel_petrol">Benzina</string>

@@ -11,7 +11,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,25 +24,24 @@ import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
  * Small card over the map: the data date ("Prezzi di ieri", or "Prezzi di
  * mar 06/10" when older, see [DataDateLabel]) with "update
  * delayed" under it when the data is older than it should be by now, and, when
- * relevant, loading / offline / error / "update the app" messages.
+ * relevant, "Loading…" at start-up and offline / error / "update the app"
+ * messages over the saved prices. Without prices, past the start-up, the
+ * [FirstRunCard] takes its place.
  */
 @Composable
-fun DataStatusCard(state: MapUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun DataStatusCard(state: MapUiState, modifier: Modifier = Modifier) {
     val snapshot = state.snapshot
     val loading = state.status == DataStatus.ReadingCache || state.status == DataStatus.Loading
     // Short texts: each must fit beside the widest fuel button on a portrait phone
     // (see MapTopControls), or the button drops to a row of its own.
     val message: Int? = when (state.status) {
         DataStatus.ReadingCache -> if (snapshot == null) R.string.status_reading_cache else null
-        DataStatus.Loading -> if (snapshot == null) R.string.status_loading else null
-        DataStatus.Ready -> null
-        DataStatus.Offline -> if (snapshot == null) R.string.error_no_connection else R.string.status_offline
-        DataStatus.Failed -> if (snapshot == null) R.string.error_download_failed else R.string.status_update_failed
+        DataStatus.Loading, DataStatus.Ready -> null
+        DataStatus.Offline -> R.string.status_offline
+        DataStatus.Failed -> R.string.status_update_failed
         DataStatus.UpdateRequired -> R.string.status_update_required
     }
-    val isError = snapshot == null && state.status in setOf(DataStatus.Offline, DataStatus.Failed) ||
-        state.status == DataStatus.UpdateRequired
-    val canRetry = snapshot == null && state.status in setOf(DataStatus.Offline, DataStatus.Failed)
+    val isError = state.status == DataStatus.UpdateRequired
     val now = rememberDataDateClock()
     val label = snapshot?.let { DataDateLabel.of(pricesAtDate(it.meta.pricesAt), now) }
 
@@ -80,11 +78,6 @@ fun DataStatusCard(state: MapUiState, onRetry: () -> Unit, modifier: Modifier = 
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (canRetry) {
-                TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.action_retry))
-                }
             }
         }
     }

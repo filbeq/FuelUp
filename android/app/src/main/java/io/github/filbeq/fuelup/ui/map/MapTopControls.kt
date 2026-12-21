@@ -32,6 +32,12 @@ import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
  * fuel button is at the right end. If they don't fit, the pill and the fuel
  * button move to a second row, on the right.
  *
+ * Without prices, after the start-up, the [FirstRunCard] takes the pill's
+ * place, as wide as the room beside the fuel button (at most 480 dp, centred
+ * in the rest of the row when wide). With less than [MIN_CARD_WIDTH] there
+ * (large font, small phone) the fuel button goes under it, on the right: it
+ * stays visible and usable during the download.
+ *
  * [onSearchRowHeight] reports the height of the search bar's row (the side panel
  * starts below it). The caller pads this for the system bars.
  */
@@ -46,11 +52,14 @@ fun MapTopControls(
     onSearchRowHeight: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val firstRun = showsFirstRunCard(state)
     Layout(
         contents = listOf(
             // 4 dp above and below: as tall as the gear with its padding, centres aligned.
             { Box(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) { searchBar() } },
-            { DataStatusCard(state = state, onRetry = onRetry) },
+            {
+                if (firstRun) FirstRunCard(state = state, onRetry = onRetry) else DataStatusCard(state = state)
+            },
             { FuelChoiceButton(choice = state.choice, onClick = onOpenFuel) },
             { SettingsButton(onClick = onOpenSettings) },
         ),
@@ -70,6 +79,31 @@ fun MapTopControls(
         val gearX = if (wide) barWidth else width - gear.width
         // Where the pill and the fuel button go, on the search row (wide only) or below it.
         val restStart = if (wide) gearX + gear.width else 0
+        if (firstRun) {
+            val minCard = MIN_CARD_WIDTH.roundToPx()
+            val maxCard = MAX_CARD_WIDTH.roundToPx()
+            val sameRow = wide && width - restStart - fuel.width >= minCard
+            val left = if (sameRow) restStart else 0
+            val cardY = if (sameRow) 0 else rowHeight
+            val space = width - left - fuel.width
+            val beside = space >= minCard
+            val cardWidth = minOf(if (beside) space else width - left, maxCard).coerceAtLeast(0)
+            val card = pillPart.first().measure(loose.copy(minWidth = cardWidth, maxWidth = cardWidth))
+            val fuelY = if (beside) cardY + fuelDrop else cardY + card.height
+            val height = maxOf(rowHeight, cardY + card.height, fuelY + fuel.height)
+            return@Layout layout(width, height) {
+                bar.place(0, (rowHeight - bar.height) / 2)
+                gear.place(gearX, (rowHeight - gear.height) / 2)
+                val cardX = when {
+                    // Centred in the rest of the row, shifted left only to keep clear of the fuel button.
+                    sameRow -> ((restStart + width - cardWidth) / 2).coerceIn(left, left + space - cardWidth)
+                    wide -> width - (if (beside) fuel.width else 0) - cardWidth
+                    else -> 0
+                }
+                card.place(cardX, cardY)
+                fuel.place(width - fuel.width, fuelY)
+            }
+        }
         val pillWanted = pillPart.first().maxIntrinsicWidth(Constraints.Infinity)
         val sameRow = wide && pillWanted + fuel.width <= width - restStart
         val left = if (sameRow) restStart else 0
@@ -112,3 +146,8 @@ private fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private val SETTINGS_BUTTON_SIZE = 48.dp
+
+/** Narrower than this (padding included), the first-run card leaves the fuel button its own row. */
+private val MIN_CARD_WIDTH = 180.dp
+/** 480 dp of card plus its 8 dp margins, like the pill. */
+private val MAX_CARD_WIDTH = 496.dp

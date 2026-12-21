@@ -37,8 +37,6 @@
          fuel button ("Benzina · Servito") at 100% font size. -->
     <!-- Start-up: reading the prices saved on the phone (no download). -->
     <string name="status_reading_cache">Loading…</string>
-    <!-- No saved prices: downloading them. -->
-    <string name="status_loading">Downloading prices…</string>
     <!-- %1$s = date, %2$s = time, both in Italian time, e.g. "Sep 30", "8:00 AM" -->
     <string name="status_prices_at">Prices of %1$s</string>
     <string name="status_prices_today">Today\'s prices</string>
@@ -55,12 +53,18 @@
     <string name="prices_time_pattern">h:mm a</string>
     <string name="status_offline">Offline: saved prices</string>
     <string name="status_update_failed">Update check failed</string>
-    <string name="error_no_connection">No connection</string>
-    <string name="error_download_failed">Download failed</string>
     <!-- The pill's short form of error_update_required (Settings uses the long one). -->
     <string name="status_update_required">Update the app</string>
     <string name="error_update_required">A newer version of FuelUp is needed to read the latest prices. Please update the app.</string>
     <string name="action_retry">Retry</string>
+
+    <!-- First-run card: no prices on the phone yet (download, failure). One short line each. -->
+    <string name="status_loading">Downloading prices…</string>
+    <string name="status_preparing">Preparing prices…</string>
+    <!-- Download progress beside the text above, e.g. "42%" (the same in Italian). -->
+    <string name="download_percent" translatable="false">%1$d%%</string>
+    <string name="error_no_connection">No connection</string>
+    <string name="error_download_failed">Download failed</string>
 
     <!-- Station sheet -->
     <string name="fuel_petrol">Petrol</string>
