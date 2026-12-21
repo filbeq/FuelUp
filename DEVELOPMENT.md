@@ -360,7 +360,8 @@ expected.
 3. **Else MIMIT:** read only the first line of the prices file
    (`Range: bytes=0-63`, `Estrazione del YYYY-MM-DD`, 0.3–0.4 s). If MIMIT's
    date is newer than both the cache and the published copy, download both
-   files, clean them (same safety checks as the publish workflow: a
+   files at the same time (issue #19: ~2 s sooner; if one fails, the other is
+   stopped), clean them (same safety checks as the publish workflow: a
    suspicious file is refused), and write `stations.json` + `meta.json` as
    if downloaded.
    Same date on both sides → the copy, it's smaller.
@@ -552,6 +553,24 @@ misplaced check were replaced by exact equivalents.
 0.42 s, MIMIT date 0.36 s, prices 3.36 s (3.94 MB) + stations 2.84 s (3.58 MB),
 i.e. 7.5 MB in 6.2 s (~1.2 MB/s), cleaning 2.93 s, parse 0.56 s. Like Wi-Fi
 (7.2–11.6 s); the app stays usable on the cached data meanwhile.
+
+**The two MIMIT files in parallel** (issue #19, debug build, same phone,
+Wi-Fi, 21 Dec 2026, first runs with no cache, old and new build alternating;
+the copy was made older than MIMIT on the test server so the app used the real
+MIMIT). Before, the stations file started only after the prices file had
+arrived; now both start together, and each takes about as long as it did
+alone, so the pair costs as much as the slower one:
+
+| Median (min–max), 3 pairs | One after the other | In parallel |
+|---|---|---|
+| Both files (3.94 + 3.58 MB) | 3.94 s (3.68–5.08) | 1.99 s (1.77–2.29) |
+| Whole refresh | 7.82 s (7.64–8.98) | 6.10 s (5.82–6.23) |
+| App start → stations on the map | 12.3 s (12.2–13.6) | 10.7 s (10.5–11.2) |
+
+The cleaning (2.9–3.2 s) is unchanged. Only 3 of the 5 planned pairs ran:
+the phone ran out of storage for further installs. If one file fails, the
+other download is stopped (its stream is closed) and the first failure
+decides the result, as before.
 
 To see the timings yourself: `adb logcat -s FuelUpPerf` (debug and measure builds).
 Debug builds also enable StrictMode, which logs any disk or network access on

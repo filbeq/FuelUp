@@ -478,7 +478,9 @@ diesel only as HVO or another non-standard product were hidden.
   only when the last refresh that contacted a server got no answer from MIMIT
   but did from the copy's site, the outcome isn't "offline" and the prices on
   screen are the copy's (issue #15, `MapUiState.showMimitNote`). About
-  explains both. Cost of a direct refresh: ~7–12 s, 2.6 s of it cleaning,
+  explains both. MIMIT's two files download in parallel (#19: ~2.0 s instead
+of ~3.9 s on Wi-Fi; one failing stops the other, first failure decides).
+Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   ~6–8 s more CPU, < 0.25 mAh (DEVELOPMENT.md "Performance").
   Users abroad (foreign SIMs roaming, VPNs, foreign Wi-Fi) got only the copy
   during the block (GitHub's runners, outside Italy, reach MIMIT again since
