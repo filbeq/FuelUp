@@ -2,6 +2,7 @@ package io.github.filbeq.fuelup.ui.map
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.filbeq.fuelup.R
 import io.github.filbeq.fuelup.data.DataDateLabel
 import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
+import java.time.Instant
 
 /**
  * Small card over the map: the data date ("Prezzi di ieri", or "Prezzi di
@@ -45,40 +47,61 @@ fun DataStatusCard(state: MapUiState, modifier: Modifier = Modifier) {
     val now = rememberDataDateClock()
     val label = snapshot?.let { DataDateLabel.of(pricesAtDate(it.meta.pricesAt), now) }
 
+    PillSurface(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (snapshot != null) {
+                DataDateTitle(snapshot.meta.pricesAt, now)
+            }
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
+            if (snapshot == null && message != null && loading) {
+                Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        // Older than what should exist by now: said plainly, not as an error.
+        if (message == null && label?.late == true) {
+            Text(
+                stringResource(R.string.status_update_late),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (message != null && !loading) {
+            Text(
+                stringResource(message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Just the data date ("Prezzi di ieri"), as the pill shows it: the tutorial
+ * draws it with an example date.
+ */
+@Composable
+fun DataDatePill(pricesAt: String, now: Instant, modifier: Modifier = Modifier) {
+    PillSurface(modifier) {
+        DataDateTitle(pricesAt, now)
+    }
+}
+
+@Composable
+private fun DataDateTitle(pricesAt: String, now: Instant) {
+    Text(dataDateText(pricesAt, now, inSentence = false), style = MaterialTheme.typography.titleSmall)
+}
+
+/** The pill's card: the floating surface, at least as tall as the buttons beside it. */
+@Composable
+private fun PillSurface(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        // At least as tall as the buttons beside it.
         modifier = modifier.padding(8.dp).widthIn(max = 480.dp).heightIn(min = 48.dp),
         color = floatingSurfaceColor(),
         shape = MaterialTheme.shapes.medium,
         shadowElevation = 2.dp,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (snapshot != null) {
-                    Text(dataDateText(snapshot.meta.pricesAt, now, inSentence = false), style = MaterialTheme.typography.titleSmall)
-                }
-                if (loading) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                }
-                if (snapshot == null && message != null && loading) {
-                    Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            // Older than what should exist by now: said plainly, not as an error.
-            if (message == null && label?.late == true) {
-                Text(
-                    stringResource(R.string.status_update_late),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (message != null && !loading) {
-                Text(
-                    stringResource(message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, content = content)
     }
 }

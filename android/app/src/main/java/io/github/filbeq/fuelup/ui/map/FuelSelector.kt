@@ -153,7 +153,7 @@ fun FuelChoiceSheet(choice: FuelChoice, onChoiceChange: (FuelChoice) -> Unit, on
                 }
             }
             PanelTitle(R.string.legend_title, Modifier.padding(top = 8.dp))
-            PriceLegend(bandCents = PriceRanking.THRESHOLDS.getValue(choice.fuel).bandMilli / 10)
+            PriceLegend(bandCents = legendBandCents(choice.fuel))
         }
     }
 }
@@ -247,6 +247,9 @@ private fun PanelTitle(@StringRes title: Int, modifier: Modifier = Modifier) {
     )
 }
 
+/** The legend's band for [kind]: how many cents from the local typical price count as cheap or expensive. */
+internal fun legendBandCents(kind: FuelKind): Int = PriceRanking.THRESHOLDS.getValue(kind).bandMilli / 10
+
 /** Localized fuel name for the selector (the standard product of each type). */
 fun fuelLabel(kind: FuelKind): Int = when (kind) {
     FuelKind.PETROL -> R.string.fuel_petrol
@@ -257,18 +260,25 @@ fun fuelLabel(kind: FuelKind): Int = when (kind) {
     FuelKind.OTHER -> R.string.fuel_other
 }
 
-/** What the marker shapes and colours mean (the same icons as on the map), in words. */
+/** Every price class, in the order the legend lists them. */
+private val ALL_CLASSES = listOf(PriceClass.CHEAP, PriceClass.AVERAGE, PriceClass.EXPENSIVE, PriceClass.TO_VERIFY, PriceClass.NOT_COMPARED)
+
+/**
+ * What the marker shapes and colours mean (the same icons as on the map), in
+ * words: [classes] (all of them in the fuel panel, a few in the tutorial).
+ */
 @Composable
-private fun PriceLegend(bandCents: Int) {
+internal fun PriceLegend(bandCents: Int, classes: List<PriceClass> = ALL_CLASSES) {
     val density = LocalDensity.current.density
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(
-            Triple(PriceClass.CHEAP, R.string.legend_cheap, pluralStringResource(R.plurals.legend_cheap_detail, bandCents, bandCents)),
-            Triple(PriceClass.AVERAGE, R.string.legend_average, pluralStringResource(R.plurals.legend_average_detail, bandCents, bandCents)),
-            Triple(PriceClass.EXPENSIVE, R.string.legend_expensive, pluralStringResource(R.plurals.legend_expensive_detail, bandCents, bandCents)),
-            Triple(PriceClass.TO_VERIFY, R.string.legend_to_verify, stringResource(R.string.legend_to_verify_detail)),
-            Triple(PriceClass.NOT_COMPARED, R.string.legend_not_compared, stringResource(R.string.legend_not_compared_detail)),
-        ).forEach { (priceClass, label, detail) ->
+        classes.forEach { priceClass ->
+            val (label, detail) = when (priceClass) {
+                PriceClass.CHEAP -> R.string.legend_cheap to pluralStringResource(R.plurals.legend_cheap_detail, bandCents, bandCents)
+                PriceClass.AVERAGE -> R.string.legend_average to pluralStringResource(R.plurals.legend_average_detail, bandCents, bandCents)
+                PriceClass.EXPENSIVE -> R.string.legend_expensive to pluralStringResource(R.plurals.legend_expensive_detail, bandCents, bandCents)
+                PriceClass.TO_VERIFY -> R.string.legend_to_verify to stringResource(R.string.legend_to_verify_detail)
+                PriceClass.NOT_COMPARED -> R.string.legend_not_compared to stringResource(R.string.legend_not_compared_detail)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val icon = remember(priceClass, density) { StationIcons.draw(priceClass, density).asImageBitmap() }
                 Image(icon, contentDescription = null, modifier = Modifier.size(24.dp))
