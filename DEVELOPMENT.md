@@ -31,8 +31,9 @@ cli/build/install/fuel-data/bin/fuel-data --prices data/prezzo_alle_8.csv \
 # options: --data-dir DIR (downloads, default data/), --out DIR (default out/)
 ```
 
-MIMIT answers only Italian IP addresses (since 16 Oct 2026), so the download
-works from home, not from GitHub. Exit code 1 (and nothing written) when a
+MIMIT answered only Italian IP addresses from 16 Oct to 3 Dec 2026 (issue
+#4); since then GitHub's runners reach it again, with occasional timeouts. The
+download works from home either way. Exit code 1 (and nothing written) when a
 download fails or the data looks broken.
 
 `data/` and `out/` are whatever you last downloaded and built: before
@@ -123,16 +124,19 @@ committed to the repository. Jobs:
 4. **alarm**: the freshness check (see below).
 5. **resumed**: after a gap, a comment on issue #4 (see below).
 
-**Schedule:** 07:10, 08:40, 10:10 and 13:10 UTC. MIMIT publishes around 06:45
-UTC. GitHub starts scheduled runs late (about 5 hours in October 2026) or drops
-about half of them, so there are four tries; once one has published, the
-others stop after `check`. 13:10 UTC is after the alarm's 14:00 Italian
+**Schedule:** 07:10, 08:40, 10:10 and 13:10 UTC. MIMIT publishes around 08:45
+Italian time (its file was dated 07:45 UTC every day from 3 to 20 Dec 2026). GitHub starts scheduled runs late: about 5 hours in October 2026, when it
+also dropped about half of them; 5 to 21 hours on 6–20 Dec 2026, when it
+dropped none. So there are four tries; once one has published, the others stop
+after `check`. With December's delays the copy of day D went online 5.4 to 20
+hours after MIMIT's file: from about 14:10 Italian time on D+1 at best, to
+about 04:30 on D+2. 13:10 UTC is after the alarm's 14:00 Italian
 deadline in summer and winter time.
 
 | Situation | What the scheduled runs do |
 |---|---|
 | New MIMIT data | the first run builds and deploys; the later ones skip |
-| MIMIT unreachable (it blocks GitHub) | every run: no build, green, with a warning "MIMIT blocks GitHub" in the run summary. Phones in Italy download from MIMIT directly; the Pages copy is the fallback for the others |
+| MIMIT unreachable (it blocked GitHub from 16 Oct to 3 Dec 2026; occasional timeouts since) | every run: no build, green, with a warning "MIMIT blocks GitHub" in the run summary. Phones in Italy download from MIMIT directly; the Pages copy is the fallback for the others |
 | MIMIT reachable, but builds keep failing for over a day (published data older than the day before yesterday) | **backoff**: only the first run that starts each day builds (it reads today's earlier runs with `gh run list`), so one failure email a day |
 | Publishing works again after such a gap | the `resumed` job comments on issue #4, so the owner gets a notification |
 
@@ -180,7 +184,7 @@ lines):
 |---|---|
 | Build, CLI or deploy fails while MIMIT is reachable | one per run on the first day (≤ 4), then one a day (backoff) |
 | Alarm fails (see above) | in the same run, so the same email |
-| MIMIT blocks GitHub | none (green runs with a warning) |
+| MIMIT unreachable from GitHub | none (green runs with a warning) |
 | Publishing works again after a gap | a notification for the comment on issue #4 |
 | CI fails on a code push or PR | one per failing run, to the pusher |
 | Release workflow fails | one per tag |
@@ -191,8 +195,8 @@ we publish is broken", not "phones lack prices".
 
 Rules and tests: `pipeline/fuel_pipeline/freshness.py`,
 `pipeline/tests/test_freshness.py`. To try it: a manual publish run with an old
-date (e.g. `2026-09-30`) as `dry_run_published_date` (while MIMIT blocks
-GitHub it ends green with the warning). Or locally, from `pipeline/` (MIMIT
+date (e.g. `2026-09-30`) as `dry_run_published_date` (if MIMIT doesn't
+answer GitHub, it ends green with the warning). Or locally, from `pipeline/` (MIMIT
 answers from Italy):
 
 ```sh
@@ -337,10 +341,14 @@ On start the app shows the cached data at once, then decides whether to
 contact a server (`data/RefreshPolicy.kt`, `data/StationRepository.kt`). There
 are two sources: **MIMIT's two CSV files** (7.5 MB, not compressed), cleaned on
 the phone by `android/core`, and **FuelUp's published copy** on GitHub Pages
-(1.5 MB compressed), built from the same files by the same code. MIMIT answers
-only Italian IP addresses (since 16 Oct 2026, issue #4), so the published copy
-is the fallback for everyone else, and it is stale while MIMIT also blocks
-GitHub.
+(1.5 MB compressed), built from the same files by the same code. MIMIT
+answered only Italian IP addresses from 16 Oct to 3 Dec 2026 (issue #4); the
+published copy is the fallback whenever it doesn't answer. It was stale while MIMIT also blocked
+GitHub (16 Oct to 3 Dec 2026); since then it follows MIMIT with the publish
+workflow's delays (see "Data publishing"). So a phone in Italy that first opens the
+app on a day before the copy is deployed downloads from MIMIT and needs nothing
+more that day: Settings then says "scaricati dal Ministero (MIMIT)", as
+expected.
 
 1. The cache already holds **yesterday's** data → no network at all: MIMIT
    publishes day D's prices on the morning of D+1, so nothing newer exists.
@@ -383,10 +391,12 @@ server's answer was the problem (HTTP error, empty or wrong file), and "up to
 date" only if no newer prices were seen.
 
 **Users abroad.** Foreign tourists in Italy on their home SIM (roaming usually
-exits through the home country), VPN users and Italians on foreign Wi-Fi reach
-only the published copy. Italians roaming in the EU usually exit through
-Italy. While MIMIT also blocks GitHub, they see the copy's date with the
-neutral "Update delayed" line, plus the note in Settings. The app never
+exits through the home country), VPN users and Italians on foreign Wi-Fi reached
+only the published copy during the block (GitHub's runners, outside Italy, reach
+MIMIT again since 3 Dec 2026; not checked from a phone abroad). Italians roaming in the EU usually exit through
+Italy. When the copy is late (all through MIMIT's block of GitHub, 16 Oct to
+3 Dec 2026; by GitHub's scheduling delays since), they see the copy's date with
+the neutral "Update delayed" line, plus the note in Settings. The app never
 uploads anything from phones to fill the gap.
 
 **An Italian host, if ever needed:** a small Italian VPS would run a scheduled

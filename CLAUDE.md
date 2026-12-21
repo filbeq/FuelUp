@@ -41,11 +41,14 @@ small enough to be tested on a real phone before moving on.
   - metadata PDF: `Metadati_prezzi_carburanti_20260128.pdf`, linked from the
     dataset page: file dated 28 Jan 2026, format **in force since 10 Feb 2026**
     (as the dataset page states)
-- **Since 16 Oct 2026 MIMIT answers only Italian IP addresses** (issue #4):
-  from anywhere else, including GitHub's runners and other EU countries, the
-  connection times out. So the app downloads MIMIT directly, and FuelUp's
-  published copy (GitHub Pages) is the fallback, stale while the block lasts.
-  The owner may email MIMIT about it (draft kept locally, never on GitHub).
+- **From 16 Oct to 3 Dec 2026 MIMIT answered only Italian IP addresses**
+  (issue #4): from anywhere else, including GitHub's runners and other EU
+  countries, the connection timed out, and the published copy stayed at
+  15 Oct. Since 3 Dec GitHub's runners reach MIMIT again (55 of 60 checks on
+  6–20 Dec; the rest timed out); other countries not checked. The app still
+  downloads MIMIT directly, with FuelUp's published copy (GitHub Pages) as
+  the fallback. The MIMIT email is not needed for now (draft kept locally,
+  never on GitHub).
 - Reporting rule (MIMIT, legal basis art. 51 L. 99/2009): operators report
   prices **weekly, and whenever a price rises or falls**. A price not
   re-reported for days is usually just unchanged: show its age neutrally,
@@ -80,8 +83,8 @@ small enough to be tested on a real phone before moving on.
   - coordinates copied from another registration (e.g. "8144 SORRENTO" drawn
     on top of a Ventimiglia station): the pipeline drops a station whose
     nearest same-province station is > 25 km away while another province's is
-    over 3× closer (islands pass: nothing else is near them). ~25 published
-    stations per day.
+    over 3× closer (islands pass: nothing else is near them). The count
+    varies by day: ~25 in Oct 2026, 40 on the data of 2026-12-20.
   - ~140 sites with two registrations at identical coordinates (often the same
     name, e.g. Sarni motorway areas with a separate diesel listing): both are
     kept; the station sheet links the other one ("Also at this location").
@@ -130,10 +133,13 @@ small enough to be tested on a real phone before moving on.
   jobs check → build (`:core:test`, CLI) → deploy to Pages via
   `actions/deploy-pages` (never commit daily data to `main`) → alarm →
   resumed. Crons 07:10, 08:40, 10:10, 13:10 UTC: GitHub starts scheduled runs
-  ~5 h late and drops ~half; 13:10 is after the 14:00 Italian deadline in
-  both DST states. `check` (`freshness needs-publish`) skips the build when
-  MIMIT's `Estrazione del` date equals the published `dataDate`, and when
-  MIMIT is unreachable (green, warning: it blocks GitHub). Backoff: MIMIT
+  late (Oct 2026: ~5 h, ~half dropped; 6–20 Dec 2026: 5–21 h, none dropped,
+  so the copy of day D went online 5.4–20 h after MIMIT's file, between
+  ~14:10 Italian time on D+1 and ~04:30 on D+2); 13:10 is after the 14:00
+  Italian deadline in both DST states. `check` (`freshness needs-publish`)
+  skips the build when MIMIT's `Estrazione del` date equals the published `dataDate`, and when
+  MIMIT is unreachable (green, warning; every run during the Oct–Dec block,
+  occasional timeouts since). Backoff: MIMIT
   reachable but published data older than the day before yesterday (`stale`)
   → only the first scheduled run that starts each day builds (earlier runs
   read with `gh run list`), one failure email a day. `resumed`: after a
@@ -262,7 +268,7 @@ small enough to be tested on a real phone before moving on.
   settles). A selected station without a marker (doesn't sell the chosen
   fuel) gets a hollow dot inside the ring (own one-point source).
   Full-screen search: status bar icons follow the app theme.
-  The ~25 stations dropped for misplaced coordinates are not searchable
+  The stations dropped for misplaced coordinates (~25–40 a day) are not searchable
   (owner's choice for now; adding them = new optional `unlocated` key, no
   schema bump, fixture regenerated).
 - Area list (step 8.9, issue #1): the near-me list (`NearbyList` + an
@@ -468,8 +474,9 @@ small enough to be tested on a real phone before moving on.
   screen are the copy's (issue #15, `MapUiState.showMimitNote`). About
   explains both. Cost of a direct refresh: ~7–12 s, 2.6 s of it cleaning,
   ~6–8 s more CPU, < 0.25 mAh (DEVELOPMENT.md "Performance").
-  Users abroad (foreign SIMs roaming, VPNs, foreign Wi-Fi) get only the copy;
-  the app never uploads anything from phones. If an Italian VPS is ever
+  Users abroad (foreign SIMs roaming, VPNs, foreign Wi-Fi) got only the copy
+  during the block (GitHub's runners, outside Italy, reach MIMIT again since
+  3 Dec; not checked from a phone abroad); the app never uploads anything from phones. If an Italian VPS is ever
   rented, it runs a scheduled script (cron) that executes the CLI and
   publishes; never a self-hosted GitHub runner (public repo: unsafe, GitHub
   advises against it).
@@ -691,14 +698,15 @@ build, same steps); wide layout in phone landscape only.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
-MIMIT answers only Italian IPs since 16 Oct 2026. Done: cleaning ported to
+MIMIT answered only Italian IPs from 16 Oct 2026; GitHub's runners reach it
+again since 3 Dec 2026 (mostly; occasional timeouts). Done: cleaning ported to
 `android/core` (identical to the Python pipeline on 182 archive days), the
 `fuel-data` CLI, direct MIMIT download in the app with the published copy as
 fallback, data source in Settings (checked on the phone in light/dark theme,
 portrait/landscape), lean CI/CD (see "Pipeline"), docs. Offline on a device:
 checked with 0.3.1. Left over, not blocking: the "Ministry only answers from
 Italy" note on a real non-Italian network (checked with the test server only,
-#15), and the MIMIT email (owner). Mobile data: measured
+#15). The MIMIT email is not needed for now. Mobile data: measured
 2026-12-12 (DEVELOPMENT.md "Performance"). Summary:
 https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
