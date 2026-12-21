@@ -26,6 +26,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.geometry.ProjectedMeters
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -415,15 +416,17 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: I
             map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 400)
         }
         is CameraMove.Reveal -> {
-            val point = map.projection.toScreenLocation(LatLng(move.lat, move.lon))
+            val station = LatLng(move.lat, move.lon)
+            val point = map.projection.toScreenLocation(station)
             // Some room beside the panel and under the controls, so the marker isn't squeezed against them.
             val margin = REVEAL_MARGIN_DP * density
             val dx = KeepInView.shiftInto(point.x, move.leftPx + margin, Float.POSITIVE_INFINITY)
             val dy = KeepInView.shiftInto(point.y, move.topPx + margin, Float.POSITIVE_INFINITY)
-            pan(map, dx, dy)
+            pan(map, station, dx, dy)
         }
         is CameraMove.BringIntoView -> {
-            val point = map.projection.toScreenLocation(LatLng(move.lat, move.lon))
+            val station = LatLng(move.lat, move.lon)
+            val point = map.projection.toScreenLocation(station)
             val insets = move.insets
             if (width == 0 || height == 0) return
             if (KeepInView.inside(point.x, point.y, width, height, insets, RING_RADIUS_DP * density)) return
@@ -431,21 +434,31 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: I
             val margin = REVEAL_MARGIN_DP * density
             val dx = KeepInView.shiftInto(point.x, insets.left + margin, width - insets.right - margin)
             val dy = KeepInView.shiftInto(point.y, insets.top + margin, height - insets.bottom - margin)
-            pan(map, dx, dy)
+            pan(map, station, dx, dy)
         }
     }
 }
 
 /**
- * Moves the map content by [dx], [dy] pixels (the camera's target the opposite
- * way), in 300 ms. Not scrollBy: it doesn't end in a camera-idle event, so the
- * camera saved for a rotation would miss the move.
+ * Moves the map so that [point] ends [dx], [dy] pixels from where it is on screen
+ * now, in 300 ms. The camera target moves over the ground by the distance from
+ * the place now at the wanted pixels to [point]: exact on a turned or tilted map
+ * too, where a pixel higher up the view covers more ground. Not scrollBy: it
+ * doesn't end in a camera-idle event, so the camera saved for a rotation would
+ * miss the move.
  */
-private fun pan(map: MapLibreMap, dx: Float, dy: Float) {
+private fun pan(map: MapLibreMap, point: LatLng, dx: Float, dy: Float) {
     if (dx == 0f && dy == 0f) return
-    val target = map.projection.toScreenLocation(map.cameraPosition.target ?: return)
-    val newTarget = map.projection.fromScreenLocation(PointF(target.x - dx, target.y - dy))
-    map.animateCamera(CameraUpdateFactory.newLatLng(newTarget), 300)
+    val projection = map.projection
+    val screen = projection.toScreenLocation(point)
+    val wanted = projection.getProjectedMetersForLatLng(projection.fromScreenLocation(PointF(screen.x + dx, screen.y + dy)))
+    val from = projection.getProjectedMetersForLatLng(point)
+    val target = projection.getProjectedMetersForLatLng(map.cameraPosition.target ?: return)
+    val moved = ProjectedMeters(
+        target.northing + from.northing - wanted.northing,
+        target.easting + from.easting - wanted.easting,
+    )
+    map.animateCamera(CameraUpdateFactory.newLatLng(projection.getLatLngForProjectedMeters(moved)), 300)
 }
 
 private const val REVEAL_MARGIN_DP = 48
