@@ -31,15 +31,26 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-/** Where the map is looking. Saved across screen rotation. */
-data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Double) {
+/**
+ * Where the map is looking. Saved across screen rotation. [bearing] is the map's
+ * rotation (degrees clockwise from north) and [tilt] its tilt (degrees); both 0
+ * for a flat, north-up map.
+ */
+data class MapCamera(
+    val latitude: Double,
+    val longitude: Double,
+    val zoom: Double,
+    val bearing: Double = 0.0,
+    val tilt: Double = 0.0,
+) {
     companion object {
         /** The whole of Italy, islands included, on a phone screen. */
         val Italy = MapCamera(latitude = 41.8, longitude = 12.6, zoom = 4.6)
 
         val Saver = Saver<MapCamera, DoubleArray>(
-            save = { doubleArrayOf(it.latitude, it.longitude, it.zoom) },
-            restore = { MapCamera(it[0], it[1], it[2]) },
+            save = { doubleArrayOf(it.latitude, it.longitude, it.zoom, it.bearing, it.tilt) },
+            // Three values: saved by a version that kept no rotation or tilt.
+            restore = { MapCamera(it[0], it[1], it[2], it.getOrElse(3) { 0.0 }, it.getOrElse(4) { 0.0 }) },
         )
     }
 }
@@ -190,6 +201,8 @@ fun MapLibreMap(
                 CameraPosition.Builder()
                     .target(LatLng(camera.latitude, camera.longitude))
                     .zoom(camera.zoom)
+                    .bearing(camera.bearing)
+                    .tilt(camera.tilt)
                     .build(),
             )
             // The style's own background while loading, not MapLibre's beige (a light
@@ -222,10 +235,13 @@ fun MapLibreMap(
                 map.addOnCameraMoveStartedListener { reason ->
                     if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) currentOnUserMovedCamera.value()
                 }
-                map.addOnCameraMoveListener {
+                val reportBearingTilt = {
                     val position = map.cameraPosition
                     currentOnBearingTilt.value(position.bearing.toFloat(), position.tilt.toFloat())
                 }
+                map.addOnCameraMoveListener { reportBearingTilt() }
+                // A map rebuilt turned or tilted hasn't moved yet: the compass still has to show.
+                reportBearingTilt()
                 map.addOnCameraIdleListener {
                     if (width == 0 || height == 0) return@addOnCameraIdleListener
                     // The place in the middle of the view, not the camera's target: after
@@ -233,7 +249,10 @@ fun MapLibreMap(
                     // sheet), so its target is off-centre, and a map rebuilt from it (e.g.
                     // after rotation, without padding) would show a shifted view.
                     val centre = map.projection.fromScreenLocation(PointF(width / 2f, height / 2f))
-                    currentOnCameraIdle.value(MapCamera(centre.latitude, centre.longitude, map.cameraPosition.zoom))
+                    val position = map.cameraPosition
+                    currentOnCameraIdle.value(
+                        MapCamera(centre.latitude, centre.longitude, position.zoom, position.bearing, position.tilt),
+                    )
                     currentOnAreaIdle.value(freeArea(map, width, height, currentAreaInsets.value))
                     currentWatchedPoint.value?.let { point ->
                         currentOnWatchedVisible.value(isInFreeArea(map, point, width, height, currentWatchedInsets.value))
