@@ -280,6 +280,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/ui/map/SidePanel.kt` | The side panel (station details, "near me" list) on wide windows |
 | `java/…/ui/WindowSize.kt` | Wide-window test (Material window size classes) and the 600 dp content width for Settings/About |
 | `java/…/map/MapLibreMap.kt` | MapLibre `MapView` inside Compose (all MapLibre glue) |
+| `java/…/map/KeepInView.kt` | Screen maths: is a point in the free part of the map, how far to pan it in |
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
 | `java/…/ui/map/MapViewModel.kt` | Loads the cache, then refreshes in the background |
 | `java/…/ui/map/DataStatusCard.kt` | Data date and loading / offline / error / update messages |
@@ -791,7 +792,9 @@ town shown after the sheet settles. The user's moves are MapLibre's gestures
 on a marker count too. The location button and another radius ask for the
 circle again, so they always move the map. When the circle isn't framed
 because of this, "Search this area" shows. A new camera move that isn't
-immediate must go through `AutoCamera` (`ask()`, then `stillWanted()`). To try
+immediate must go through `AutoCamera` (`ask()`, then `stillWanted()`; a move
+the app decides on its own, like keeping the selected station in view after a
+rotation, takes `mark()`, which cancels nothing). To try
 it: the test server with `delay=20` and an empty cache
 (`adb shell run-as io.github.filbeq.fuelup.debug rm -rf files/data`).
 
@@ -917,6 +920,24 @@ the station details and the "near me" list move from the bottom sheet to a
   sheet state is built from the screen's own saved flags, not from the
   sheet's built-in saved state, which would bring back how the sheet was
   before a stay in landscape.
+- **Selected station across a rotation** (issue #16): the camera keeps the
+  view's centre and zoom, so a station centred beside the panel would fall off
+  a portrait screen, and one on the left of a portrait screen under the panel.
+  The map reports, with MapLibre's own projection, whether the selected
+  station is in the free part of the map (its 13 dp ring whole, beside the
+  panel, between the top controls and a *collapsed* sheet: expanding the sheet
+  isn't a move of the map), on every camera stop and whenever the station or
+  the free area changes; only that flag is saved. On the rebuilt screen, a
+  station that was in view and isn't any more is panned in with the smallest
+  move (`CameraMove.BringIntoView`), 48 dp clear of the edges and above the
+  credits line and my-location button; same zoom. One the user had moved out
+  of view stays out. The move is retried for 5 s as the new layout settles
+  (window insets arrive a frame late; a restored app loads its prices first),
+  and dropped after any user action (`AutoCamera.mark()`). It ends while the
+  new map is still drawing its style (~0.7 s blank after any rotation), so no
+  slide is seen. Theme and language changes rebuild the screen too: a station
+  still in view doesn't move. Checked on the phone (both directions, each
+  edge, light and dark, screenrecords) and on the tablet emulator.
 - **Settings and About** keep their content at most 600 dp wide, centred.
 
 ### Full-screen map

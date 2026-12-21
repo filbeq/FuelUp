@@ -210,7 +210,10 @@ small enough to be tested on a real phone before moving on.
   centres in the free map. Rotation keeps content, scroll and minimised state;
   the sheet's state is built from MapScreen's saved `sheetExpanded` (not the
   sheet's own saver, which restored stale values after a stay in landscape);
-  a scrolled panel comes back as an expanded sheet. Settings/About content is
+  a scrolled panel comes back as an expanded sheet. A selected station that was
+  in the free map before a rotation is panned back into view after it, smallest
+  move, same zoom (issue #16, DEVELOPMENT.md "Wide screens"); one the user had
+  moved away stays away. Settings/About content is
   capped at 600 dp, centred (`Modifier.readableWidth()`).
   MapLibre gotchas found here: a circle fit leaves camera padding behind (so
   `Show` sets its padding explicitly), and `scrollBy` doesn't end in a
@@ -651,8 +654,8 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#19), 0.5.0 (#8). Next: 0.4.0, in this order: #16,
-#19; and the rest of step 8 (see the backlog below). User-visible
+Milestones: 0.4.0 (#7, #13–#19, #21), 0.5.0 (#8). Next: 0.4.0: #19, #21; and
+the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
 Done for 0.4.0: #18 (2026-12-14), MIMIT as fallback when the published copy
@@ -665,6 +668,11 @@ hand-tested with pinch, two-finger rotate, tilt and double-tap-and-drag.
 #15 (2026-12-21): the MIMIT note only when it applies; checked on the phone
 with the test server and with Wi-Fi and mobile data off (Settings on a first
 run while offline: unit-tested only).
+#16 (2026-12-21): the selected station kept in view across a rotation (see
+"Wide layout"); checked on the phone (both directions, each edge, light and
+dark, panned away, theme change, screenrecords) and the tablet emulator. A
+user action in the ~70 ms before the move can't be made on the phone (the
+system's rotation animation takes the touches): unit-tested only.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -686,9 +694,8 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   prices arrive, a thin strip of map just above the list (~84 px on the test
   phone) isn't searched: the list's height was still estimated when the area
   was computed.
-- (#16) A station selected in landscape (centred beside the side panel) can be off
-  screen after rotating to portrait: the camera keeps its centre. The sheet
-  still shows the station.
+- (#21) A turned or tilted map comes back north-up and flat after a rotation
+  (or any rebuild of the screen): `MapCamera` keeps only centre and zoom.
 - "Refused once, the system will ask again" permission path is untested on a
   device: on the test phone a single refusal was already final (USER_FIXED
   flag left by earlier grant/revoke tests). The "refused for good" path and
