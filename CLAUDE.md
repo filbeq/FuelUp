@@ -393,8 +393,13 @@ small enough to be tested on a real phone before moving on.
   recomposition per frame); tap = `CameraMove.ResetNorth` (bearing 0, tilt 0,
   400 ms). Label "Reset to north" / "Riorienta a nord". `LIFT_CLEARANCE`
   200 dp so a tall sheet covers the compass rather than pushing it into the
-  top controls. adb can't rotate the map: tested with a temporary build
-  opening at bearing 45°.
+  top controls. adb can't rotate or tilt the map: tested with a temporary
+  long-press listener that turns it (DEVELOPMENT.md "Full-screen map").
+- Saved camera (issue #21): `MapCamera` = view centre, zoom, bearing, tilt
+  (the Saver still loads the old 3 values); a rebuilt map starts from all of
+  them and reports bearing/tilt once, so the compass shows. The pan of
+  `BringIntoView`/`Reveal` moves the target in projected metres: a pan in
+  screen pixels falls short on a tilted map.
 - Floating surfaces (step 8.7): search bar, gear, date pill, fuel button,
   bottom sheet and side panel share `floatingSurfaceColor()` (`ui/theme/Theme.kt`):
   white (`surfaceContainerLowest`) in the light theme, `surfaceContainerHigh`
@@ -654,7 +659,7 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones: 0.4.0 (#7, #13–#19, #21), 0.5.0 (#8). Next: 0.4.0: #19, #21; and
+Milestones: 0.4.0 (#7, #13–#19, #21), 0.5.0 (#8). Next: 0.4.0: #19; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
@@ -673,6 +678,10 @@ run while offline: unit-tested only).
 dark, panned away, theme change, screenrecords) and the tablet emulator. A
 user action in the ~70 ms before the move can't be made on the phone (the
 system's rotation animation takes the touches): unit-tested only.
+#21 (2026-12-21): rotation and tilt kept across a rebuild, pan exact on a
+tilted map (see "Saved camera"); checked on the phone (45°/30° through both
+rotations and a theme change, compass reset, station brought into view and
+`Reveal` at 60°, flat map as before; a language change not tried).
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -694,8 +703,6 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   prices arrive, a thin strip of map just above the list (~84 px on the test
   phone) isn't searched: the list's height was still estimated when the area
   was computed.
-- (#21) A turned or tilted map comes back north-up and flat after a rotation
-  (or any rebuild of the screen): `MapCamera` keeps only centre and zoom.
 - "Refused once, the system will ask again" permission path is untested on a
   device: on the test phone a single refusal was already final (USER_FIXED
   flag left by earlier grant/revoke tests). The "refused for good" path and

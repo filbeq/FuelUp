@@ -921,7 +921,7 @@ the station details and the "near me" list move from the bottom sheet to a
   sheet's built-in saved state, which would bring back how the sheet was
   before a stay in landscape.
 - **Selected station across a rotation** (issue #16): the camera keeps the
-  view's centre and zoom, so a station centred beside the panel would fall off
+  view's centre, zoom, rotation and tilt, so a station centred beside the panel would fall off
   a portrait screen, and one on the left of a portrait screen under the panel.
   The map reports, with MapLibre's own projection, whether the selected
   station is in the free part of the map (its 13 dp ring whole, beside the
@@ -930,7 +930,11 @@ the station details and the "near me" list move from the bottom sheet to a
   the free area changes; only that flag is saved. On the rebuilt screen, a
   station that was in view and isn't any more is panned in with the smallest
   move (`CameraMove.BringIntoView`), 48 dp clear of the edges and above the
-  credits line and my-location button; same zoom. One the user had moved out
+  credits line and my-location button; same zoom.
+  The pan moves the camera target over the ground (MapLibre's projected
+  metres), not by screen pixels, so it is exact on a tilted map too: a
+  screen-pixel pan moved a station only 89% of the way at 30° and 57% at 60°
+  (issue #21). One the user had moved out
   of view stays out. The move is retried for 5 s as the new layout settles
   (window insets arrive a frame late; a restored app loads its prices first),
   and dropped after any user action (`AutoCamera.mark()`). It ends while the
@@ -959,9 +963,12 @@ bar. Settings and About keep their own top bar with Back.
 - **Compass:** MapLibre's own compass is turned off (it sat under the search
   bar). While the map is rotated or tilted, a small round button with a needle
   appears above the my-location button and moves with it; tapping it turns
-  the map back to north up, flat. To test without two-finger gestures (adb
-  can't make them), temporarily add `.bearing(45.0)` to the start camera in
-  `MapLibreMap.kt` (don't commit it).
+  the map back to north up, flat. Rotation and tilt are saved with the camera
+  (`MapCamera`), so they survive a screen rebuild (rotating the phone, theme,
+  language). To test without two-finger gestures (adb can't make them),
+  temporarily add a `map.addOnMapLongClickListener` in `MapLibreMap.kt` that
+  animates to a bearing and tilt, and long-press with
+  `adb shell input swipe x y x y 800` (don't commit it).
 - **Status bar:** its icons follow the map (dark icons on the light map,
   light on the dark one; the app theme while Settings or About is open), over
   a faint wash of the map's own tone so place names don't mix with the clock.
