@@ -87,7 +87,7 @@ class StationRepository(
 
     /** The cached data, or null if there is none or it can't be read. */
     fun loadCached(): Snapshot? {
-        if (!metaFile.exists() || !stationsFile.exists()) return null
+        if (!hasCache(dir)) return null
         return try {
             val meta = metaFile.inputStream().use(StationDataJson::parseMeta)
             if (meta.schemaVersion != SUPPORTED_SCHEMA_VERSION) return null
@@ -477,9 +477,16 @@ class StationRepository(
         return result
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Whether [dir] holds saved prices (meta.json and stations.json), without
+         * reading them: enough to tell a first run from a normal start.
+         */
+        fun hasCache(dir: File): Boolean =
+            File(dir, DataSource.META_FILE).exists() && File(dir, DataSource.STATIONS_FILE).exists()
+
         /** Enough for "Estrazione del YYYY-MM-DD" and the line break. */
-        const val MIMIT_HEAD_BYTES = 64
-        val MIMIT_DATE = Regex("""^\uFEFF?Estrazione del ([0-9]{4}-[0-9]{2}-[0-9]{2})\s*$""")
+        private const val MIMIT_HEAD_BYTES = 64
+        private val MIMIT_DATE = Regex("""^\uFEFF?Estrazione del ([0-9]{4}-[0-9]{2}-[0-9]{2})\s*$""")
     }
 }
