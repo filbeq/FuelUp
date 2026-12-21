@@ -3,6 +3,9 @@ package io.github.filbeq.fuelup.ui.map
 import io.github.filbeq.fuelup.PerfLog
 import io.github.filbeq.fuelup.data.DataSource
 import io.github.filbeq.fuelup.data.FavoritesStore
+import io.github.filbeq.fuelup.data.Fetcher
+import io.github.filbeq.fuelup.data.LoadProgress
+import io.github.filbeq.fuelup.data.ServerException
 import io.github.filbeq.fuelup.data.FuelChoice
 import io.github.filbeq.fuelup.data.FuelChoiceStore
 import io.github.filbeq.fuelup.data.FuelKind
@@ -15,18 +18,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.SequenceInputStream
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -61,7 +69,12 @@ class MapViewModelTest {
     }
 
     /** A ViewModel over the app's fixture (data of 30 Sep, "yesterday" for the clock: no network needed). */
-    private fun viewModel(saved: Map<String, String>, cache: Boolean = true): MapViewModel {
+    private fun viewModel(
+        saved: Map<String, String>,
+        cache: Boolean = true,
+        fetcher: Fetcher = Fetcher { throw IOException("no network in tests") },
+        now: Instant = NOW,
+    ): MapViewModel {
         val dir = File(tmp.root, "data")
         if (cache) {
             dir.mkdirs()
@@ -69,7 +82,7 @@ class MapViewModelTest {
                 File(dir, name).writeBytes(checkNotNull(javaClass.getResourceAsStream("/fixtures/$name")).use { it.readBytes() })
             }
         }
-        val repository = StationRepository(dir, fetcher = { throw IOException("no network in tests") }, clock = { NOW })
+        val repository = StationRepository(dir, fetcher = fetcher, clock = { now })
         return MapViewModel(
             lazyRepository = lazy { repository },
             choiceStore = FuelChoiceStore(MemoryPrefs(saved)),
@@ -143,6 +156,96 @@ class MapViewModelTest {
         val state = vm.awaitState { it.status != DataStatus.ReadingCache && it.status != DataStatus.Loading }
         assertEquals(DataStatus.Offline, state.status)
         assertNull(state.snapshot)
+    }
+
+    // First-run progress (issue #19).
+
+    private fun fixture(name: String) = checkNotNull(javaClass.getResourceAsStream("/fixtures/$name")).use { it.readBytes() }
+
+    /** The fixture published for [date]: (meta.json, stations.json) with the matching size and checksum. */
+    private fun published(date: String): Pair<ByteArray, ByteArray> {
+        val stations = String(fixture(DataSource.STATIONS_FILE)).replace("2026-09-30", date).toByteArray()
+        val sha = MessageDigest.getInstance("SHA-256").digest(stations).joinToString("") { "%02x".format(it) }
+        val meta = String(fixture(DataSource.META_FILE))
+            .replace("2026-09-30", date)
+            .replace(Regex("\"bytes\": \\d+"), "\"bytes\": ${stations.size}")
+            .replace(Regex("\"sha256\": \"[0-9a-f]+\""), "\"sha256\": \"$sha\"")
+        return meta.toByteArray() to stations
+    }
+
+    /**
+     * The published copy of the fixture for [date]; stations.json stops halfway
+     * until [halfway] is opened, then ends or, with [failAfterHalf], fails with
+     * a server error. MIMIT doesn't answer.
+     */
+    private fun copyServer(halfway: CountDownLatch, failAfterHalf: Boolean = false, date: String = "2026-09-30") = Fetcher { url ->
+        val (meta, bytes) = published(date)
+        when (url) {
+            DataSource.BASE_URL + DataSource.META_FILE -> meta.inputStream()
+            DataSource.BASE_URL + DataSource.STATIONS_FILE -> {
+                val half = bytes.size / 2
+                SequenceInputStream(
+                    bytes.copyOf(half).inputStream(),
+                    object : InputStream() {
+                        private val rest = bytes.copyOfRange(half, bytes.size).inputStream()
+                        override fun read(): Int = throw UnsupportedOperationException()
+                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                            halfway.await()
+                            if (failAfterHalf) throw ServerException(500)
+                            return rest.read(b, off, len)
+                        }
+                    },
+                )
+            }
+            else -> throw IOException("no answer")
+        }
+    }
+
+    @Test
+    fun firstDownloadShowsItsProgressUntilThePricesAreReady() {
+        val halfway = CountDownLatch(1)
+        val vm = viewModel(emptyMap(), cache = false, fetcher = copyServer(halfway))
+        ioGate.countDown()
+
+        val during = vm.awaitState { (it.progress as? LoadProgress.Downloading)?.percent in 1..99 }
+        assertEquals(DataStatus.Loading, during.status)
+        assertNull(during.snapshot)
+
+        halfway.countDown()
+        val ready = vm.awaitState { it.status == DataStatus.Ready }
+        assertNotNull(ready.snapshot)
+        assertNotNull(ready.stationsGeoJson)
+        assertNull(ready.progress)
+    }
+
+    @Test
+    fun failedFirstDownloadClearsTheProgress() {
+        val halfway = CountDownLatch(1)
+        val vm = viewModel(emptyMap(), cache = false, fetcher = copyServer(halfway, failAfterHalf = true))
+        ioGate.countDown()
+
+        vm.awaitState { it.progress is LoadProgress.Downloading }
+        halfway.countDown()
+        val failed = vm.awaitState { it.status != DataStatus.Loading }
+        assertEquals(DataStatus.Failed, failed.status)
+        assertNull(failed.progress)
+    }
+
+    @Test
+    fun noProgressWhilePricesAreOnScreen() {
+        // A cache of 30 Sep, two days later: the copy of 1 Oct is downloaded in the background.
+        val halfway = CountDownLatch(1)
+        val states = mutableListOf<MapUiState>()
+        val server = copyServer(halfway, date = "2026-10-01")
+        val vm = viewModel(emptyMap(), fetcher = server, now = Instant.parse("2026-10-02T12:00:00Z"))
+        val collector = CoroutineScope(main).launch { vm.state.collect { states += it } }
+        ioGate.countDown()
+        vm.awaitState { it.snapshot != null && it.status == DataStatus.Loading }
+        halfway.countDown()
+        val done = vm.awaitState { it.status != DataStatus.Loading }
+        runBlocking(main) { collector.cancel() }
+        assertEquals("2026-10-01", done.snapshot?.meta?.dataDate)
+        assertTrue(states.none { it.progress != null })
     }
 
     private companion object {

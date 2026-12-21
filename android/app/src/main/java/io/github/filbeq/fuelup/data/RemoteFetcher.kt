@@ -8,10 +8,17 @@ import java.net.URL
 /** The server answered, but not with the file (e.g. HTTP 404 or 500). */
 class ServerException(val code: Int) : IOException("HTTP $code")
 
+/** An open download and its size in bytes ([length] -1 when the server doesn't say). */
+class Sized(val stream: InputStream, val length: Long)
+
 /** Opens a remote file for reading. Any other [IOException] means "no connection". */
 fun interface Fetcher {
     @Throws(IOException::class)
     fun open(url: String): InputStream
+
+    /** [open], with the file's size when known (for a progress bar). */
+    @Throws(IOException::class)
+    fun openSized(url: String): Sized = Sized(open(url), -1)
 
     /**
      * The start of a file: at least its first [bytes] bytes, when the server
@@ -27,11 +34,17 @@ fun interface Fetcher {
  * (MIMIT's files are not compressed).
  */
 class HttpFetcher(private val userAgent: String) : Fetcher {
-    override fun open(url: String): InputStream = connect(url, range = null)
+    override fun open(url: String): InputStream = connect(url, range = null).stream
 
-    override fun openStart(url: String, bytes: Int): InputStream = connect(url, range = "bytes=0-${bytes - 1}")
+    /**
+     * The size is the `Content-Length` (MIMIT sends it). For a gzip-compressed
+     * answer Android removes it while decompressing: -1.
+     */
+    override fun openSized(url: String): Sized = connect(url, range = null)
 
-    private fun connect(url: String, range: String?): InputStream {
+    override fun openStart(url: String, bytes: Int): InputStream = connect(url, range = "bytes=0-${bytes - 1}").stream
+
+    private fun connect(url: String, range: String?): Sized {
         val connection = URL(url).openConnection() as HttpURLConnection
         // Short: from outside Italy MIMIT doesn't answer at all, and the app then
         // falls back to the published copy.
@@ -45,7 +58,7 @@ class HttpFetcher(private val userAgent: String) : Fetcher {
             val code = connection.responseCode
             val ok = code == HttpURLConnection.HTTP_OK || (range != null && code == HttpURLConnection.HTTP_PARTIAL)
             if (!ok) throw ServerException(code)
-            return connection.inputStream
+            return Sized(connection.inputStream, connection.contentLengthLong)
         } catch (e: IOException) {
             connection.disconnect()
             throw e

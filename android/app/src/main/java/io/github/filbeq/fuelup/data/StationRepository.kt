@@ -111,8 +111,16 @@ class StationRepository(
      * [force] ignores the hourly limit (Retry); [manual] ("Update data now")
      * always checks the server, even when the cache already holds the newest
      * date, so a file republished for the same date is picked up too.
+     * [progress] hears how a download goes (any thread): percentages, then
+     * [LoadProgress.Preparing] once the files are in. A second source tried
+     * after a failure starts again from 0 %.
      */
-    fun refresh(current: Snapshot?, force: Boolean = false, manual: Boolean = false): RefreshResult {
+    fun refresh(
+        current: Snapshot?,
+        force: Boolean = false,
+        manual: Boolean = false,
+        progress: (LoadProgress) -> Unit = {},
+    ): RefreshResult {
         val now = clock()
         if (!manual && !RefreshPolicy.shouldCheckMeta(current?.dataDate, lastMetaCheck(), now, force)) {
             return RefreshResult.UpToDate
@@ -129,7 +137,7 @@ class StationRepository(
         if (copy != null && !copy.date.isBefore(RefreshPolicy.newestPossibleDataDate(now))) {
             val older = current != null && copy.date.isBefore(current.dataDate)
             if (older || !RefreshPolicy.needsDownload(current?.meta, copy.meta)) return RefreshResult.UpToDate
-            val result = downloadPages(copy)
+            val result = downloadPages(copy, progress)
             if (result is RefreshResult.Updated) return result
             failures += result
         }
@@ -141,8 +149,8 @@ class StationRepository(
         val newerCopy = copy?.takeIf { failures.isEmpty() && isNewer(it.date, current) }
         val newerMimit = (mimit as? MimitCheck.Found)?.takeIf { isNewer(it.date, current) }
         val downloads = listOfNotNull(
-            newerCopy?.let { it.date to { downloadPages(it) } },
-            newerMimit?.let { it.date to { downloadMimit(current) } },
+            newerCopy?.let { it.date to { downloadPages(it, progress) } },
+            newerMimit?.let { it.date to { downloadMimit(current, progress) } },
         ).sortedByDescending { (date, _) -> date }
         for ((_, download) in downloads) {
             val result = download()
@@ -228,13 +236,14 @@ class StationRepository(
     }
 
     /** Downloads MIMIT's two files, cleans them and replaces the cache, if they pass the checks. */
-    private fun downloadMimit(current: Snapshot?): RefreshResult {
+    private fun downloadMimit(current: Snapshot?, progress: (LoadProgress) -> Unit): RefreshResult {
         val pricesTmp = File(dir, "prices.csv.tmp")
         val stationsTmp = File(dir, "stations.csv.tmp")
         val outTmp = File(dir, "mimit.tmp")
         try {
-            val (pricesBytes, stationsBytes) = timed("download MIMIT files (parallel)") { downloadBoth(pricesTmp, stationsTmp) }
+            val (pricesBytes, stationsBytes) = timed("download MIMIT files (parallel)") { downloadBoth(pricesTmp, stationsTmp, progress) }
             trace("MIMIT files: $pricesBytes + $stationsBytes bytes", 0)
+            progress(LoadProgress.Preparing)
             val meta = timed("clean MIMIT data") {
                 val stations = timed("  parse stations CSV") { stationsTmp.inputStream().useMimitLines(::parseStations) }
                 val prices = timed("  parse prices CSV") { pricesTmp.inputStream().useMimitLines(::parsePrices) }
@@ -305,12 +314,14 @@ class StationRepository(
      * time (about 2 s sooner than one after the other, issue #19): the stations
      * file on a second thread. Returns their sizes. If one fails, the other is
      * stopped (its stream is closed) and the first failure is thrown, as if
-     * the files had been downloaded one after the other.
+     * the files had been downloaded one after the other. [progress] gets one
+     * percentage for both files.
      */
-    private fun downloadBoth(pricesFile: File, stationsFile: File): Pair<Long, Long> {
+    private fun downloadBoth(pricesFile: File, stationsFile: File, progress: (LoadProgress) -> Unit): Pair<Long, Long> {
         val stop = AtomicBoolean(false)
-        val prices = Transfer("prices", mimitPricesUrl, pricesFile)
-        val stations = Transfer("stations", mimitStationsUrl, stationsFile)
+        val percent = DownloadProgress(parts = 2) { progress(LoadProgress.Downloading(it)) }
+        val prices = Transfer("prices", mimitPricesUrl, pricesFile, percent, part = 0)
+        val stations = Transfer("stations", mimitStationsUrl, stationsFile, percent, part = 1)
         val second = thread(name = "MIMIT stations download") { stations.run(stop, other = prices) }
         prices.run(stop, other = stations)
         second.join() // also makes the other thread's results visible here
@@ -318,8 +329,14 @@ class StationRepository(
         return prices.bytes to stations.bytes
     }
 
-    /** One of MIMIT's files, saved to [file]; [failure] is set if it failed first. */
-    private inner class Transfer(private val name: String, private val url: String, private val file: File) {
+    /** One of MIMIT's files, saved to [file] and counted as [part] of [progress]; [failure] is set if it failed first. */
+    private inner class Transfer(
+        private val name: String,
+        private val url: String,
+        private val file: File,
+        private val progress: DownloadProgress,
+        private val part: Int,
+    ) {
         @Volatile
         private var stream: InputStream? = null
         var bytes = 0L
@@ -331,8 +348,10 @@ class StationRepository(
         fun run(stop: AtomicBoolean, other: Transfer) {
             val start = System.nanoTime()
             try {
-                val input = fetcher.open(url)
+                val sized = fetcher.openSized(url)
+                val input = sized.stream
                 stream = input
+                progress.setTotal(part, sized.length)
                 input.use {
                     // The other one may have failed before this stream existed.
                     if (stop.get()) return
@@ -343,6 +362,7 @@ class StationRepository(
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             bytes += read
+                            progress.add(part, read)
                         }
                     }
                 }
@@ -361,18 +381,21 @@ class StationRepository(
         }
     }
 
-    private fun downloadPages(copy: PagesCheck.Found): RefreshResult = try {
-        downloadStations(copy.meta, copy.bytes)
+    private fun downloadPages(copy: PagesCheck.Found, progress: (LoadProgress) -> Unit): RefreshResult = try {
+        downloadStations(copy.meta, copy.bytes, progress)
     } catch (e: ServerException) {
         RefreshResult.Failed
     } catch (e: IOException) {
         RefreshResult.Offline
     }
 
-    private fun downloadStations(published: Meta, metaBytes: ByteArray): RefreshResult {
+    private fun downloadStations(published: Meta, metaBytes: ByteArray, progress: (LoadProgress) -> Unit): RefreshResult {
         val tmp = File(dir, DataSource.STATIONS_FILE + ".tmp")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
+            // Counted after gzip is undone, like meta.json's size.
+            val percent = DownloadProgress(parts = 1) { progress(LoadProgress.Downloading(it)) }
+            percent.setTotal(0, published.bytes)
             val size = timed("download stations.json") {
                 fetcher.open(baseUrl + DataSource.STATIONS_FILE).use { input ->
                     tmp.outputStream().use { output ->
@@ -384,11 +407,13 @@ class StationRepository(
                             digest.update(buffer, 0, read)
                             output.write(buffer, 0, read)
                             total += read
+                            percent.add(0, read)
                         }
                         total
                     }
                 }
             }
+            progress(LoadProgress.Preparing)
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             if (size != published.bytes || sha != published.sha256) return RefreshResult.Failed
 

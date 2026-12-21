@@ -17,6 +17,7 @@ import io.github.filbeq.fuelup.data.FavoritesStore
 import io.github.filbeq.fuelup.data.FuelChoice
 import io.github.filbeq.fuelup.data.FuelChoiceStore
 import io.github.filbeq.fuelup.data.HttpFetcher
+import io.github.filbeq.fuelup.data.LoadProgress
 import io.github.filbeq.fuelup.data.PriceRanking
 import io.github.filbeq.fuelup.data.RankedPrice
 import io.github.filbeq.fuelup.data.RefreshResult
@@ -61,6 +62,11 @@ data class MapUiState(
     val search: StationSearch? = null,
     /** Starred stations, newest first; kept on the phone (see [FavoritesStore]). */
     val favorites: List<FavoriteStation> = emptyList(),
+    /**
+     * How far the download goes while there are no prices on screen (the
+     * first-run card, issue #19); null otherwise, and once the refresh ends.
+     */
+    val progress: LoadProgress? = null,
 ) {
     /**
      * Settings → Data says that the Ministry only answers from Italy and the
@@ -234,8 +240,12 @@ class MapViewModel(
     private suspend fun refresh(force: Boolean, manual: Boolean = false): RefreshResult {
         _state.update { it.copy(status = DataStatus.Loading) }
         val current = _state.value.snapshot
+        // Only shown while there are no prices on screen; otherwise not kept, so a
+        // background download doesn't recompose the map screen at every percent.
+        val onProgress: (LoadProgress) -> Unit =
+            if (current == null) { progress -> _state.update { it.copy(progress = progress) } } else { _ -> }
         val (result, lastChecked) = withContext(ioDispatcher) {
-            val result = PerfLog.timeWithHeap("refresh") { repository.refresh(current, force, manual) }
+            val result = PerfLog.timeWithHeap("refresh") { repository.refresh(current, force, manual, onProgress) }
             PerfLog.log("refresh result: ${if (result is RefreshResult.Updated) "Updated, data from ${result.snapshot.origin}" else result}")
             result to repository.lastMetaCheck()
         }
@@ -254,7 +264,7 @@ class MapViewModel(
                 RefreshResult.Offline -> it.copy(status = DataStatus.Offline)
                 RefreshResult.Failed -> it.copy(status = DataStatus.Failed)
                 RefreshResult.UpdateRequired -> it.copy(status = DataStatus.UpdateRequired)
-            }.copy(lastChecked = lastChecked, onlyMimitSilent = repository.onlyMimitSilent)
+            }.copy(lastChecked = lastChecked, onlyMimitSilent = repository.onlyMimitSilent, progress = null)
         }
         if (result is RefreshResult.Updated) {
             refreshFavorites(result.snapshot)

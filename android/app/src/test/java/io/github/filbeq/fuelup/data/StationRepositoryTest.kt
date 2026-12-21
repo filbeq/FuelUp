@@ -770,6 +770,71 @@ class StationRepositoryTest {
         }
     }
 
+    // Progress for the first-run card (issue #19).
+
+    private val progress = Collections.synchronizedList(mutableListOf<LoadProgress>())
+
+    private fun downloading(vararg percents: Int?) = percents.map { LoadProgress.Downloading(it) }
+
+    @Test
+    fun copyDownloadReportsItsPercentageThenPreparing() {
+        repository().refresh(null) { progress += it }
+        // The test file arrives in one read.
+        assertEquals(downloading(0, 100) + LoadProgress.Preparing, progress)
+    }
+
+    @Test
+    fun mimitDownloadReportsOnePercentageForBothFiles() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+
+        val result = repo.refresh(repo.loadCached()) { progress += it }
+
+        assertEquals(DataOrigin.MIMIT, (result as RefreshResult.Updated).snapshot.origin)
+        // From when both sizes are known (one tiny file may be complete by then),
+        // rising to 100; each file arrives in one read, in either order.
+        val percents = progress.dropLast(1).map { (it as LoadProgress.Downloading).percent!! }
+        assertEquals(100, percents.last())
+        assertEquals(percents.sorted(), percents)
+        assertEquals(LoadProgress.Preparing, progress.last())
+    }
+
+    @Test
+    fun mimitFileWithoutSizeMakesTheProgressIndeterminate() {
+        val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+        server.mimit = mimitFiles("2026-10-02")
+        val prices = server.mimit!!.first.toByteArray()
+        server.mimitStream = mapOf(MIMIT_PRICES to { prices.inputStream() }) // no Content-Length
+
+        repo.refresh(repo.loadCached()) { progress += it }
+
+        assertEquals(downloading(null) + LoadProgress.Preparing, progress)
+    }
+
+    @Test
+    fun fallbackToTheCopyStartsAgainFromZero() {
+        now = Instant.parse("2026-10-03T08:00:00Z")
+        server.mimit = mimitFiles("2026-10-02")
+        val repo = repository(thresholds = NO_LIMITS.copy(minStations = 100)) // MIMIT's data fails the checks
+
+        val result = repo.refresh(null) { progress += it }
+
+        assertEquals(DataOrigin.PAGES, (result as RefreshResult.Updated).snapshot.origin)
+        val copyPart = downloading(0, 100) + LoadProgress.Preparing
+        assertEquals(copyPart, progress.takeLast(3))
+        assertEquals(LoadProgress.Preparing, progress[progress.size - 4]) // MIMIT's files were in
+        assertTrue(progress.first() is LoadProgress.Downloading)
+    }
+
+    @Test
+    fun brokenDownloadNeverReachesPreparing() {
+        server.cutStations = true
+        assertEquals(RefreshResult.Offline, repository().refresh(null) { progress += it })
+        // Half of the file arrives, then the connection breaks.
+        assertEquals(LoadProgress.Downloading(0), progress.first())
+        assertTrue(progress.none { it == LoadProgress.Preparing || it == LoadProgress.Downloading(100) })
+    }
+
     @Test
     fun copyOlderThanTheCacheIsNeverDownloaded() {
         val repo = repository()
@@ -894,6 +959,14 @@ class StationRepositoryTest {
             log += "$name (start)"
             mimitFailure?.let { throw it }
             return mimitFile(name).copyOf(bytes).inputStream()
+        }
+
+        /** MIMIT's files with their size, like MIMIT's `Content-Length`; a test's own stream has none. */
+        override fun openSized(url: String): Sized {
+            val name = url.removePrefix(BASE)
+            val stream = open(url)
+            val known = name.startsWith("mimit/") && name !in mimitStream
+            return Sized(stream, if (known) mimitFile(name).size.toLong() else -1)
         }
 
         private fun cutInHalf(file: ByteArray): InputStream =
