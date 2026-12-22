@@ -81,17 +81,17 @@ data class CameraCommand(val id: Long, val move: CameraMove)
 
 sealed interface CameraMove {
     /**
-     * Show the whole circle of [radiusKm] around a point, keeping clear of the
-     * controls on top, the sheet at the bottom and the side panel on the left
-     * ([topPx], [bottomPx], [leftPx]).
+     * Show the whole circle of [radiusKm] around a point, centred in the free
+     * part of the map (inside [insets]) and [marginDp] clear of its edges and of
+     * [buttons], see [CircleFrame].
      */
     data class FitCircle(
         val lat: Double,
         val lon: Double,
         val radiusKm: Double,
-        val topPx: Int,
-        val bottomPx: Int,
-        val leftPx: Int = 0,
+        val insets: AreaInsets,
+        val buttons: List<CornerButton>,
+        val marginDp: Int,
     ) : CameraMove
 
     /** Centre a point in the free area inside [topPx], [bottomPx] and [leftPx], zoomed in to at least [minZoom]. */
@@ -388,10 +388,9 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: I
             val bounds = LatLngBounds.Builder()
                 .includes(Geo.circle(move.lat, move.lon, move.radiusKm, points = 16).map { LatLng(it[1], it[0]) })
                 .build()
-            val side = (16 * density).toInt()
-            map.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, move.leftPx + side, move.topPx + side, side, move.bottomPx + side),
-            )
+            if (width == 0 || height == 0) return
+            val square = CircleFrame.place(width, height, move.insets, move.buttons, move.marginDp * density)
+            map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, square.left, square.top, square.right, square.bottom))
         }
         is CameraMove.Show -> {
             val zoom = maxOf(map.cameraPosition.zoom, move.minZoom)

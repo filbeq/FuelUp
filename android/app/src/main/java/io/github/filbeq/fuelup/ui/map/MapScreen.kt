@@ -94,6 +94,7 @@ import io.github.filbeq.fuelup.data.isDark
 import io.github.filbeq.fuelup.map.AreaInsets
 import io.github.filbeq.fuelup.map.CameraCommand
 import io.github.filbeq.fuelup.map.CameraMove
+import io.github.filbeq.fuelup.map.CornerButton
 import io.github.filbeq.fuelup.map.CurrentMapProvider
 import io.github.filbeq.fuelup.map.LabelLanguage
 import io.github.filbeq.fuelup.map.MapCamera
@@ -532,6 +533,23 @@ fun MapScreen(
     var bearing by remember { mutableFloatStateOf(0f) }
     var tilt by remember { mutableFloatStateOf(0f) }
     val mapTurned by remember { derivedStateOf { minOf(bearing, 360f - bearing) > TURNED_DEGREES || tilt > TURNED_DEGREES } }
+    // How far the credits and the buttons at the bottom right are lifted for a
+    // sheet covering [coveredPx], so it doesn't cover them. A tall sheet does
+    // cover them, instead of pushing them up into the top controls and status bar.
+    val liftPx = { coveredPx: Float ->
+        coveredPx.coerceIn(0f, (mapHeightPx - topControlsPx - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)).roundToInt()
+    }
+    // The my-location button, and the compass if it shows, once the sheet covers [sheetPx].
+    val cornerButtons = { sheetPx: Int ->
+        with(density) {
+            val right = if (wide) safeRightPx else 0
+            val bottom = if (wide) 0 else liftPx(sheetPx.toFloat())
+            listOfNotNull(
+                CornerButton(right + FAB_END.roundToPx(), bottom + FAB_BOTTOM.roundToPx(), FAB_SIZE.roundToPx()),
+                CornerButton(right + COMPASS_END.roundToPx(), bottom + COMPASS_BOTTOM.roundToPx(), COMPASS_SIZE.roundToPx()).takeIf { mapTurned },
+            )
+        }
+    }
     val space = circleSpace(readingCache, hasPrices = state.snapshot != null, wide = wide, listMeasured = laidOutId === nearbyId)
     // Turning to the search while the circle waits: it isn't framed later either.
     LaunchedEffect(searchOpen) {
@@ -562,9 +580,14 @@ fun MapScreen(
                 position.lat,
                 position.lon,
                 radiusKm.toDouble(),
-                topPx = topControlsPx,
-                bottomPx = sheetPx,
-                leftPx = panelCoverPx,
+                insets = AreaInsets(
+                    left = if (wide) panelCoverPx else safeLeftPx,
+                    top = topControlsPx,
+                    right = safeRightPx,
+                    bottom = if (wide) navBarPx else sheetPx,
+                ),
+                buttons = cornerButtons(sheetPx),
+                marginDp = CIRCLE_MARGIN_DP,
             ),
         )
     }
@@ -930,11 +953,7 @@ fun MapScreen(
             )
             // Lift the credits and the button above the sheet so they're never covered;
             // move the credits beside the side panel.
-            // A tall sheet covers them instead of pushing them up into the top controls and status bar.
-            val maxLiftPx = (mapHeightPx - topControlsPx - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)
-            val aboveSheet = Modifier.offset {
-                IntOffset(0, -(mapBottomPx - sheetTopPx).coerceIn(0f, maxLiftPx).roundToInt())
-            }
+            val aboveSheet = Modifier.offset { IntOffset(0, -liftPx(mapBottomPx - sheetTopPx)) }
             val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), 0) }
             MapAttributionBar(
                 onClick = onOpenAbout,
@@ -948,7 +967,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .then(fabPlace)
-                    .padding(end = 16.dp, bottom = 40.dp),
+                    .padding(end = FAB_END, bottom = FAB_BOTTOM),
             ) {
                 Icon(painterResource(R.drawable.ic_my_location), contentDescription = stringResource(R.string.action_my_location))
             }
@@ -960,8 +979,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .then(fabPlace)
-                    // Centred over the 56 dp button, 12 dp above it.
-                    .padding(end = 16.dp + (56.dp - COMPASS_SIZE) / 2, bottom = 40.dp + 56.dp + 12.dp),
+                    .padding(end = COMPASS_END, bottom = COMPASS_BOTTOM),
             ) {
                 CompassButton(bearing = { bearing }, onClick = { moveCamera(CameraMove.ResetNorth) })
             }
@@ -974,7 +992,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(if (wide) Modifier.offset { IntOffset(panelShownPx / 2, 0) } else aboveSheet)
-                    .padding(bottom = 40.dp + (56.dp - SEARCH_AREA_BUTTON_HEIGHT) / 2),
+                    .padding(bottom = FAB_BOTTOM + (FAB_SIZE - SEARCH_AREA_BUTTON_HEIGHT) / 2),
             ) {
                 SearchAreaButton(onClick = { areaNow()?.let { showArea(it, null) } })
             }
@@ -1061,11 +1079,26 @@ private enum class SheetContent { None, Station, NearMe, Area }
 
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
+/** The my-location button (Material's regular size) above the credits line, at the right edge. */
+private val FAB_SIZE = 56.dp
+private val FAB_END = 16.dp
+private val FAB_BOTTOM = 40.dp
+
+/** The compass: centred over the my-location button, 12 dp above it. */
+private val COMPASS_END = FAB_END + (FAB_SIZE - COMPASS_SIZE) / 2
+private val COMPASS_BOTTOM = FAB_BOTTOM + FAB_SIZE + 12.dp
+
 /** Zoom at which stations show one by one (clusters end at 13). */
 private const val STATION_ZOOM = 14.0
 
 /** The credits line and the my-location button above it, at the bottom of the free map. */
-private val BOTTOM_ROW = 40.dp + 56.dp
+private val BOTTOM_ROW = FAB_BOTTOM + FAB_SIZE
+
+/** Room between the "near me" circle and what surrounds it: the edges of the free map, the my-location button, the compass. */
+private const val CIRCLE_MARGIN_DP = 16
+
+/** The area list, for [NearbyList]'s heights: never the "near me" list. */
+private val AREA_LIST_ID = Any()
 
 /** Room the credits, the my-location button and the compass (and margins) need below the top controls. */
 private val LIFT_CLEARANCE = 200.dp
@@ -1099,6 +1132,3 @@ private fun mapLabels(): MapLabels {
     val (prefix, suffix) = template.split("%1\$s", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
     return MapLabels(localeTag = locale.toLanguageTag(), clusterPricePrefix = prefix, clusterPriceSuffix = suffix)
 }
-
-/** The area list, for [NearbyList]'s heights: never the "near me" list. */
-private val AREA_LIST_ID = Any()
