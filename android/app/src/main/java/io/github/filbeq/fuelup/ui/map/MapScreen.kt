@@ -227,8 +227,10 @@ fun MapScreen(
 
     // At start-up the prices saved on the phone are still being read (~1 s).
     val readingCache = state.snapshot == null && state.status == DataStatus.ReadingCache
+    // Opened by the app at launch: shown with its list, so the sheet opens and the map moves once (issue #26).
+    val nearMeShown = nearMe.open && !(nearMe.openedAtLaunch && readingCache)
     // The sheet shows the selected station, else the "near me" or area list; with none, it hides.
-    val sheetWanted = selectedStationId != null || nearMe.open || areaOpen
+    val sheetWanted = selectedStationId != null || nearMeShown || areaOpen
     // Which one it shows, kept while it slides away (else closing "near
     // me" after visiting a station would show that station on the way out).
     var shownContent by remember { mutableStateOf(SheetContent.None) }
@@ -332,6 +334,9 @@ fun MapScreen(
         areaMoved = false
         onOpenNearMe()
         requestLocation()
+        // A sheet left expanded: the list opens collapsed, with its circle in view.
+        sheetExpanded = false
+        if (sheetState?.currentValue == SheetValue.Expanded) scope.launch { sheetState.partialExpand() }
     }
     // The same from the tutorial; the requests already handled are saved, so a
     // rotation or a restored process doesn't run one again.
@@ -340,10 +345,6 @@ fun MapScreen(
         if (nearMeRequest > nearMeHandled) {
             nearMeHandled = nearMeRequest
             openNearMe()
-            // A station's sheet left expanded under Settings (tutorial replayed from
-            // there): the list opens collapsed, with its circle in view.
-            sheetExpanded = false
-            if (sheetState?.currentValue == SheetValue.Expanded) sheetState.partialExpand()
         }
     }
     val selectStation = { id: Int ->
@@ -522,12 +523,10 @@ fun MapScreen(
     // A new position or radius: fit the search circle in the free part of the map.
     var cameraCommand by remember { mutableStateOf<CameraCommand?>(null) }
     val radiusKm = nearMe.radiusKm
-    // Opened by the app at launch: just the list's header, the map in view.
-    // Unless the user opened an area list before the position came: that stays
-    // (the position is kept, for the distances).
+    // Opened by the app at launch, but the user opened an area list before the
+    // position came: that stays (the position is kept, for the distances).
     LaunchedEffect(nearMe.openedAtLaunch) {
-        if (!nearMe.openedAtLaunch) return@LaunchedEffect
-        if (areaOpen) onCloseNearMe() else nearbyMinimised = true
+        if (nearMe.openedAtLaunch && areaOpen) onCloseNearMe()
     }
     // The map's rotation and tilt, updated on every camera frame; the compass shows while either isn't zero.
     var bearing by remember { mutableFloatStateOf(0f) }
@@ -889,8 +888,8 @@ fun MapScreen(
                     tilt = t
                 },
                 // Shown only while "near me" (or the area list, whose distances are from it) is open.
-                userPosition = nearMe.position.takeIf { nearMe.open || areaOpen },
-                searchRadiusKm = radiusKm.toDouble().takeIf { nearMe.open },
+                userPosition = nearMe.position.takeIf { nearMeShown || areaOpen },
+                searchRadiusKm = radiusKm.toDouble().takeIf { nearMeShown },
                 // Like the clusters, by the map's darkness (the app theme may differ).
                 locationColor = (if (mapIsDark) LocationColorDark else LocationColorLight).toArgb(),
                 locationHalo = (if (mapIsDark) LocationHaloDark else LocationHaloLight).toArgb(),

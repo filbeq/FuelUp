@@ -47,7 +47,7 @@ data class NearMeState(
     val settings: NearbySettings = NearbySettings(),
     /** Radius of the launch view ([Nearby.LAUNCH_RADIUS_KM]) until the user picks one; null = [settings]' radius. */
     val radiusOverrideKm: Int? = null,
-    /** Opened by the app at launch (not by the button): the list starts minimised. */
+    /** Opened by the app at launch (not by the button): shown once the saved prices are read. */
     val openedAtLaunch: Boolean = false,
 ) {
     /** The radius in use: the launch view's, else the saved one. */
@@ -100,7 +100,7 @@ class NearMeViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * At launch, with the permission already granted: show where the user is
-     * (5 km, list minimised), from a last known fix if there's a recent one,
+     * (5 km, list collapsed), from a last known fix if there's a recent one,
      * then refine it with a fresh fix in the background. Nothing is shown while
      * locating, and a failure is silent: the app simply starts as usual.
      */
