@@ -173,9 +173,11 @@ fun MapLibreMap(
     userPosition: UserPosition?,
     /** "Near me" search circle around [userPosition], or null. */
     searchRadiusKm: Double?,
-    /** Colours (ARGB) of the user's position and the search circle, see [UserLocationLayers]. */
+    /** Colours (ARGB) of the search circle, accuracy disc and centre dot, and the circle's fill opacity, see [UserLocationLayers]. */
     locationColor: Int,
-    locationHalo: Int,
+    locationFillAlpha: Float,
+    locationDot: Int,
+    locationDotRing: Int,
     /** Connected to the map once it's ready, see [MapViewport]. */
     viewport: MapViewport,
     /** A point to watch (the selected station, `lat` to `lon`), or null. */
@@ -203,7 +205,9 @@ fun MapLibreMap(
     val currentWatchedInsets = rememberUpdatedState(watchedInsets)
     val currentOnWatchedVisible = rememberUpdatedState(onWatchedVisible)
     val currentLocationColor = rememberUpdatedState(locationColor)
-    val currentLocationHalo = rememberUpdatedState(locationHalo)
+    val currentLocationFillAlpha = rememberUpdatedState(locationFillAlpha)
+    val currentLocationDot = rememberUpdatedState(locationDot)
+    val currentLocationDotRing = rememberUpdatedState(locationDotRing)
     // The style currently on screen, once fully loaded (null while loading).
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     val mapView = remember {
@@ -282,10 +286,10 @@ fun MapLibreMap(
                 PerfLog.mark("style loaded")
                 LabelLanguage.apply(style, labelLanguage)
                 // Added first, so it lies under the stations.
-                UserLocationLayers.addBelowStations(style, currentLocationColor.value, currentLocationHalo.value)
+                UserLocationLayers.addBelowStations(style, currentLocationColor.value, currentLocationFillAlpha.value)
                 // A new style starts empty: add our source and layers every time.
                 StationLayers.addTo(style, currentColors.value, labelFont, density, mapLabels)
-                UserLocationLayers.addAboveStations(style, currentLocationColor.value, currentLocationHalo.value, density)
+                UserLocationLayers.addAboveStations(style, currentLocationDot.value, currentLocationDotRing.value, density)
                 PerfLog.mark("our layers added")
                 loadedStyle = style
             }

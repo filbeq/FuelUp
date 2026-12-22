@@ -20,12 +20,24 @@ val BrandColor = Color(0xFF2F5DA8)
 val ClusterColorLight = Color(0xFF2F5DA8)
 val ClusterColorDark = Color(0xFFD7E2FF)
 
-// The user's position and the "near me" circle: a more saturated blue than the
-// clusters, chosen by map darkness, each line with a halo in the opposite tone.
-val LocationColorLight = Color(0xFF0B57D0)
-val LocationColorDark = Color(0xFFA8C7FA)
-val LocationHaloLight = Color(0xFFFFFFFF)
-val LocationHaloDark = Color(0xFF14171C)
+// The user's position and the "near me" circle: teal, apart from the blue clusters
+// and controls. The one exception on the map to "no green outside prices" (the
+// owner's choice), for the radius circle, its centre dot and the accuracy disc
+// only. Checked against the "cheap" marker: ΔE2000 >= 27, and >= 21 under
+// simulated protan/deutan/tritan vision. Chosen by map darkness: the light map's
+// teal vanishes on the dark one.
+val LocationColorLight = Color(0xFF0F5C63)
+val LocationColorDark = Color(0xFF9BE3E6)
+/** The circle's fill: a hint, so roads and place names stay readable. */
+const val LOCATION_FILL_LIGHT = 0.035f
+const val LOCATION_FILL_DARK = 0.1f
+/** The centre dot is the same on both maps: dark, in a white ring. */
+val LocationDotColor = LocationColorLight
+val LocationDotRing = Color(0xFFFFFFFF)
+
+/** Outline of the favourite star on the map: the opposite tone of the star. */
+val FavoriteOutlineLight = Color(0xFFFFFFFF)
+val FavoriteOutlineDark = Color(0xFF14171C)
 
 /**
  * Fuel colours, used only for the fuel tiles in the fuel selector panel, never

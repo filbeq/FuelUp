@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,6 +77,7 @@ import io.github.filbeq.fuelup.data.PriceClass
 import io.github.filbeq.fuelup.data.RefreshPolicy
 import io.github.filbeq.fuelup.map.SketchColors
 import io.github.filbeq.fuelup.map.StationIcons
+import io.github.filbeq.fuelup.map.UserLocationLayers
 import io.github.filbeq.fuelup.ui.isTallWindow
 import io.github.filbeq.fuelup.ui.isWideWindow
 import io.github.filbeq.fuelup.ui.map.DataDatePill
@@ -86,10 +88,12 @@ import io.github.filbeq.fuelup.ui.map.rememberDataDateClock
 import io.github.filbeq.fuelup.ui.readableWidth
 import io.github.filbeq.fuelup.ui.station.StationSheetHeader
 import io.github.filbeq.fuelup.ui.station.formatPriceNumber
+import io.github.filbeq.fuelup.ui.theme.LOCATION_FILL_DARK
+import io.github.filbeq.fuelup.ui.theme.LOCATION_FILL_LIGHT
 import io.github.filbeq.fuelup.ui.theme.LocationColorDark
 import io.github.filbeq.fuelup.ui.theme.LocationColorLight
-import io.github.filbeq.fuelup.ui.theme.LocationHaloDark
-import io.github.filbeq.fuelup.ui.theme.LocationHaloLight
+import io.github.filbeq.fuelup.ui.theme.LocationDotColor
+import io.github.filbeq.fuelup.ui.theme.LocationDotRing
 import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
 import java.time.Instant
 import java.time.LocalTime
@@ -496,7 +500,7 @@ private fun Enlarged(scale: Float, content: @Composable () -> Unit) {
 @Composable
 private fun NearMeIllustration(choice: FuelChoice, mapDark: Boolean, modifier: Modifier) {
     val color = if (mapDark) LocationColorDark else LocationColorLight
-    val halo = if (mapDark) LocationHaloDark else LocationHaloLight
+    val fillAlpha = if (mapDark) LOCATION_FILL_DARK else LOCATION_FILL_LIGHT
     val prices = TutorialExamples.pricesMilli(choice)
     // Where the stations are, as a fraction of the circle's radius from its centre.
     val stations = listOf(
@@ -511,16 +515,17 @@ private fun NearMeIllustration(choice: FuelChoice, mapDark: Boolean, modifier: M
                 Canvas(Modifier) {
                     val centre = this.center
                     val radius = size.minDimension * CIRCLE_FRACTION
-                    // The search circle: a solid line on a soft halo.
-                    drawCircle(halo.copy(alpha = 0.5f), radius, centre, style = Stroke(5.dp.toPx()))
-                    drawCircle(color, radius, centre, style = Stroke(2.5.dp.toPx()))
+                    // The search circle: a light fill and a dashed line, as on the map.
+                    drawCircle(color.copy(alpha = fillAlpha), radius, centre)
+                    val line = UserLocationLayers.CIRCLE_LINE_DP.dp.toPx()
+                    val dashes = PathEffect.dashPathEffect(
+                        floatArrayOf(UserLocationLayers.CIRCLE_DASH * line, UserLocationLayers.CIRCLE_GAP * line),
+                    )
+                    drawCircle(color, radius, centre, style = Stroke(line, pathEffect = dashes))
                     // The accuracy disc, then the centre mark ("you are here").
-                    val accuracy = radius * 0.14f
-                    drawCircle(color.copy(alpha = 0.2f), accuracy, centre)
-                    drawCircle(halo, accuracy, centre, style = Stroke(4.dp.toPx()))
-                    drawCircle(color, accuracy, centre, style = Stroke(2.dp.toPx()))
-                    drawCircle(halo, 8.dp.toPx(), centre)
-                    drawCircle(color, 6.dp.toPx(), centre)
+                    drawCircle(color.copy(alpha = UserLocationLayers.ACCURACY_OPACITY), radius * 0.14f, centre)
+                    drawCircle(LocationDotRing, UserLocationLayers.DOT_RING_DP.dp.toPx(), centre)
+                    drawCircle(LocationDotColor, UserLocationLayers.DOT_DP.dp.toPx(), centre)
                 }
                 stations.forEach { (priceClass, price, _) -> Marker(priceClass, price, word = null) }
             },

@@ -18,8 +18,9 @@ import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
-import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.roundToInt
 
@@ -35,36 +36,51 @@ import kotlin.math.roundToInt
 object UserLocationLayers {
     private const val SOURCE_ID = "fuelup-user"
     private const val ACCURACY_FILL_ID = "fuelup-user-accuracy"
-    private const val ACCURACY_HALO_ID = "fuelup-user-accuracy-halo"
-    private const val ACCURACY_LINE_ID = "fuelup-user-accuracy-line"
-    private const val RADIUS_HALO_ID = "fuelup-user-radius-halo"
+    private const val RADIUS_FILL_ID = "fuelup-user-radius-fill"
     private const val RADIUS_LINE_ID = "fuelup-user-radius"
     private const val CENTRE_ID = "fuelup-user-centre"
     private const val CENTRE_IMAGE = "fuelup-user-centre"
     private const val KIND = "k"
     private const val ACCURACY = "accuracy"
     private const val RADIUS = "radius"
+    private const val RADIUS_AREA = "radius-area"
     private const val CENTRE = "centre"
+
+    /** The accuracy disc's opacity: visible over the circle's fill without an outline. */
+    const val ACCURACY_OPACITY = 0.2f
+    /** The circle's dashed line: its width, and dash and gap as multiples of the width (MapLibre's unit). */
+    const val CIRCLE_LINE_DP = 1.75f
+    const val CIRCLE_DASH = 2.5f
+    const val CIRCLE_GAP = 2f
+    /** Radii of the centre dot and of the ring around it. */
+    const val DOT_DP = 5.5f
+    const val DOT_RING_DP = 8f
+
+    /** Points per circle: enough to look round also when zoomed in on the edge. */
+    private const val CIRCLE_POINTS = 256
 
     private const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
 
     /**
-     * [color] draws the position and the circle; [halo] (white on a light map,
-     * near-black on a dark one) goes under every line so it stands out over
-     * roads, water and parks.
+     * The search circle (dashed line, fill of [fillAlpha]) and the accuracy disc,
+     * in [color]. MapLibre stretches the dashes while zooming and shortens them
+     * again at each whole zoom level.
      */
-    fun addBelowStations(style: Style, color: Int, halo: Int) {
-        style.addSource(GeoJsonSource(SOURCE_ID, EMPTY))
+    fun addBelowStations(style: Style, color: Int, fillAlpha: Float) {
+        // Tolerance 0: by default MapLibre simplifies shapes, and a small accuracy disc
+        // was left with 16 corners, however many points it had.
+        style.addSource(GeoJsonSource(SOURCE_ID, EMPTY, GeoJsonOptions().withTolerance(0f)))
         val accuracy = eq(get(KIND), literal(ACCURACY))
         val radius = eq(get(KIND), literal(RADIUS))
-        style.addLayer(FillLayer(ACCURACY_FILL_ID, SOURCE_ID).withFilter(accuracy).withProperties(fillColor(color), fillOpacity(0.2f)))
-        style.addLayer(LineLayer(ACCURACY_HALO_ID, SOURCE_ID).withFilter(accuracy).withProperties(lineColor(halo), lineWidth(4f)))
-        style.addLayer(LineLayer(ACCURACY_LINE_ID, SOURCE_ID).withFilter(accuracy).withProperties(lineColor(color), lineWidth(2f)))
-        // A solid line on a soft halo (a dashed line showed the halo as dark dashes).
+        val area = eq(get(KIND), literal(RADIUS_AREA))
+        style.addLayer(FillLayer(RADIUS_FILL_ID, SOURCE_ID).withFilter(area).withProperties(fillColor(color), fillOpacity(fillAlpha)))
         style.addLayer(
-            LineLayer(RADIUS_HALO_ID, SOURCE_ID).withFilter(radius).withProperties(lineColor(halo), lineWidth(5f), lineOpacity(0.5f)),
+            FillLayer(ACCURACY_FILL_ID, SOURCE_ID).withFilter(accuracy).withProperties(fillColor(color), fillOpacity(ACCURACY_OPACITY)),
         )
-        style.addLayer(LineLayer(RADIUS_LINE_ID, SOURCE_ID).withFilter(radius).withProperties(lineColor(color), lineWidth(2.5f)))
+        style.addLayer(
+            LineLayer(RADIUS_LINE_ID, SOURCE_ID).withFilter(radius)
+                .withProperties(lineColor(color), lineWidth(CIRCLE_LINE_DP), lineDasharray(arrayOf(CIRCLE_DASH, CIRCLE_GAP))),
+        )
     }
 
     /**
@@ -73,8 +89,8 @@ object UserLocationLayers {
      * a price label or "from" pill that would run into it is left out instead of
      * being drawn half-covered. Station icons are unaffected.
      */
-    fun addAboveStations(style: Style, color: Int, halo: Int, density: Float) {
-        style.addImage(CENTRE_IMAGE, centreMark(color, halo, density))
+    fun addAboveStations(style: Style, dot: Int, ring: Int, density: Float) {
+        style.addImage(CENTRE_IMAGE, centreMark(dot, ring, density))
         style.addLayer(
             SymbolLayer(CENTRE_ID, SOURCE_ID)
                 .withFilter(eq(get(KIND), literal(CENTRE)))
@@ -82,17 +98,17 @@ object UserLocationLayers {
         )
     }
 
-    /** A 12 dp dot in [color] with a 2 dp ring in [halo]. */
-    private fun centreMark(color: Int, halo: Int, density: Float): Bitmap {
-        val size = (16 * density).roundToInt()
+    /** A dot in [dot] on a slightly larger disc in [ring]. */
+    private fun centreMark(dot: Int, ring: Int, density: Float): Bitmap {
+        val size = (2 * DOT_RING_DP * density).roundToInt()
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val c = size / 2f
-        paint.color = halo
-        canvas.drawCircle(c, c, 8 * density, paint)
-        paint.color = color
-        canvas.drawCircle(c, c, 6 * density, paint)
+        paint.color = ring
+        canvas.drawCircle(c, c, DOT_RING_DP * density, paint)
+        paint.color = dot
+        canvas.drawCircle(c, c, DOT_DP * density, paint)
         return bitmap
     }
 
@@ -105,8 +121,9 @@ object UserLocationLayers {
     fun buildGeoJson(position: UserPosition?, radiusKm: Double?): String {
         if (position == null) return EMPTY
         val features = buildList {
-            add(polygon(ACCURACY, Geo.circle(position.lat, position.lon, position.accuracyMeters / 1000.0)))
-            if (radiusKm != null) add(line(RADIUS, Geo.circle(position.lat, position.lon, radiusKm)))
+            if (radiusKm != null) add(polygon(RADIUS_AREA, Geo.circle(position.lat, position.lon, radiusKm, CIRCLE_POINTS)))
+            add(polygon(ACCURACY, Geo.circle(position.lat, position.lon, position.accuracyMeters / 1000.0, CIRCLE_POINTS)))
+            if (radiusKm != null) add(line(RADIUS, Geo.circle(position.lat, position.lon, radiusKm, CIRCLE_POINTS)))
             add(
                 """{"type":"Feature","geometry":{"type":"Point","coordinates":[${position.lon},${position.lat}]},""" +
                     """"properties":{"$KIND":"$CENTRE"}}""",

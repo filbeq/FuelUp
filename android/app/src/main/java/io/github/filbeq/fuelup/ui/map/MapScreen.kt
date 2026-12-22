@@ -106,10 +106,14 @@ import io.github.filbeq.fuelup.ui.station.StationSheetHeader
 import io.github.filbeq.fuelup.ui.station.stationDetails
 import io.github.filbeq.fuelup.ui.theme.ClusterColorDark
 import io.github.filbeq.fuelup.ui.theme.ClusterColorLight
+import io.github.filbeq.fuelup.ui.theme.FavoriteOutlineDark
+import io.github.filbeq.fuelup.ui.theme.FavoriteOutlineLight
+import io.github.filbeq.fuelup.ui.theme.LOCATION_FILL_DARK
+import io.github.filbeq.fuelup.ui.theme.LOCATION_FILL_LIGHT
 import io.github.filbeq.fuelup.ui.theme.LocationColorDark
 import io.github.filbeq.fuelup.ui.theme.LocationColorLight
-import io.github.filbeq.fuelup.ui.theme.LocationHaloDark
-import io.github.filbeq.fuelup.ui.theme.LocationHaloLight
+import io.github.filbeq.fuelup.ui.theme.LocationDotColor
+import io.github.filbeq.fuelup.ui.theme.LocationDotRing
 import io.github.filbeq.fuelup.ui.update.mayShowUpdateNotice
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -877,7 +881,7 @@ fun MapScreen(
                     selected = MaterialTheme.colorScheme.tertiary.toArgb(),
                     labelText = MaterialTheme.colorScheme.onSurface.toArgb(),
                     labelHalo = MaterialTheme.colorScheme.surface.toArgb(),
-                    favoriteOutline = (if (mapIsDark) LocationHaloDark else LocationHaloLight).toArgb(),
+                    favoriteOutline = (if (mapIsDark) FavoriteOutlineDark else FavoriteOutlineLight).toArgb(),
                 ),
                 labelFont = provider.labelFont,
                 mapLabels = mapLabels(),
@@ -915,7 +919,9 @@ fun MapScreen(
                 searchRadiusKm = radiusKm.toDouble().takeIf { nearMeShown },
                 // Like the clusters, by the map's darkness (the app theme may differ).
                 locationColor = (if (mapIsDark) LocationColorDark else LocationColorLight).toArgb(),
-                locationHalo = (if (mapIsDark) LocationHaloDark else LocationHaloLight).toArgb(),
+                locationFillAlpha = if (mapIsDark) LOCATION_FILL_DARK else LOCATION_FILL_LIGHT,
+                locationDot = LocationDotColor.toArgb(),
+                locationDotRing = LocationDotRing.toArgb(),
                 viewport = viewport,
                 watchedPoint = details?.let { it.lat to it.lon },
                 watchedInsets = stationInsets,
