@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.github.filbeq.fuelup.data.isDark
 import io.github.filbeq.fuelup.map.CurrentMapProvider
 import io.github.filbeq.fuelup.map.MapCamera
 import io.github.filbeq.fuelup.map.sketchColors
@@ -157,6 +158,7 @@ fun FuelUpApp(
                 // Saved and used as if chosen on the map.
                 onChoiceChange = mapViewModel::setChoice,
                 mapColors = CurrentMapProvider.sketchColors(settings.mapStyle, darkTheme = isSystemInDarkTheme()),
+                mapDark = settings.mapStyle.isDark(isSystemInDarkTheme()),
                 onDone = { nearMe ->
                     tutorialViewModel.finish()
                     tutorialOpen = false

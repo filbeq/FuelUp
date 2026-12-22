@@ -9,6 +9,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,6 +90,10 @@ import io.github.filbeq.fuelup.ui.map.rememberDataDateClock
 import io.github.filbeq.fuelup.ui.readableWidth
 import io.github.filbeq.fuelup.ui.station.StationSheetHeader
 import io.github.filbeq.fuelup.ui.station.formatPriceNumber
+import io.github.filbeq.fuelup.ui.theme.LocationColorDark
+import io.github.filbeq.fuelup.ui.theme.LocationColorLight
+import io.github.filbeq.fuelup.ui.theme.LocationHaloDark
+import io.github.filbeq.fuelup.ui.theme.LocationHaloLight
 import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
 import java.time.Instant
 import java.time.LocalTime
@@ -107,13 +113,14 @@ import kotlinx.coroutines.launch
  * then shows again next time).
  *
  * [choice] is the saved fuel choice; [mapColors] are the colours of the map
- * style the app will show.
+ * style the app will show, [mapDark] whether it is a dark one.
  */
 @Composable
 fun TutorialScreen(
     choice: FuelChoice,
     onChoiceChange: (FuelChoice) -> Unit,
     mapColors: SketchColors,
+    mapDark: Boolean,
     onDone: (nearMe: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -145,7 +152,7 @@ fun TutorialScreen(
                 }
             }
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
-                TutorialPage(index, choice, onChoiceChange, mapColors, onStart = { onDone(false) }, onUseLocation = useLocation)
+                TutorialPage(index, choice, onChoiceChange, mapColors, mapDark, onStart = { onDone(false) }, onUseLocation = useLocation)
             }
             // Back, dots, Next. The two sides share the spare width equally, so the
             // dots stay centred whichever buttons show.
@@ -239,6 +246,7 @@ private fun TutorialPage(
     choice: FuelChoice,
     onChoiceChange: (FuelChoice) -> Unit,
     mapColors: SketchColors,
+    mapDark: Boolean,
     onStart: () -> Unit,
     onUseLocation: () -> Unit,
 ) {
@@ -259,7 +267,7 @@ private fun TutorialPage(
                 2 -> ColorsIllustration(choice)
                 3 -> DateIllustration(choice)
                 4 -> FavoritesIllustration(choice)
-                else -> Unit // The map alone.
+                else -> NearMeIllustration(choice, mapDark, Modifier.matchParentSize())
             }
         }
     }
@@ -410,10 +418,10 @@ private fun ColorsIllustration(choice: FuelChoice) {
 
 /**
  * A station marker and its price under it, like the map's (20 dp icon, 12 sp
- * bold with a halo), then what its colour means.
+ * bold with a halo), then what its colour means ([word], if given).
  */
 @Composable
-private fun Marker(priceClass: PriceClass, priceMilli: Long, word: String, modifier: Modifier = Modifier) {
+private fun Marker(priceClass: PriceClass, priceMilli: Long, word: String?, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val icon = remember(priceClass, density) { StationIcons.draw(priceClass, density).asImageBitmap() }
     val price = formatPriceNumber(priceMilli, LocalConfiguration.current.locales[0])
@@ -421,7 +429,7 @@ private fun Marker(priceClass: PriceClass, priceMilli: Long, word: String, modif
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Image(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         HaloText(price, priceStyle)
-        HaloText(word, MaterialTheme.typography.titleSmall, Modifier.padding(top = 2.dp))
+        if (word != null) HaloText(word, MaterialTheme.typography.titleSmall, Modifier.padding(top = 2.dp))
     }
 }
 
@@ -489,6 +497,67 @@ private fun Enlarged(scale: Float, content: @Composable () -> Unit) {
         }
     }
 }
+
+/**
+ * What "Show stations near me" opens: the user's position as the map draws it
+ * (accuracy disc, small centre mark), the near-me circle around it and a few
+ * stations inside, with example prices of [choice]. Colours as on the map:
+ * by its darkness, not the app theme.
+ */
+@Composable
+private fun NearMeIllustration(choice: FuelChoice, mapDark: Boolean, modifier: Modifier) {
+    val color = if (mapDark) LocationColorDark else LocationColorLight
+    val halo = if (mapDark) LocationHaloDark else LocationHaloLight
+    val prices = TutorialExamples.pricesMilli(choice)
+    // Where the stations are, as a fraction of the circle's radius from its centre.
+    val stations = listOf(
+        Triple(PriceClass.CHEAP, prices.getValue(PriceClass.CHEAP), Offset(0.45f, -0.5f)),
+        Triple(PriceClass.AVERAGE, prices.getValue(PriceClass.AVERAGE), Offset(-0.6f, -0.2f)),
+        Triple(PriceClass.AVERAGE, prices.getValue(PriceClass.AVERAGE) + 10, Offset(0.55f, 0.35f)),
+        Triple(PriceClass.EXPENSIVE, prices.getValue(PriceClass.EXPENSIVE), Offset(-0.3f, 0.55f)),
+    )
+    ShowOnly(modifier) {
+        Layout(
+            content = {
+                Canvas(Modifier) {
+                    val centre = this.center
+                    val radius = size.minDimension * CIRCLE_FRACTION
+                    // The search circle: a solid line on a soft halo.
+                    drawCircle(halo.copy(alpha = 0.5f), radius, centre, style = Stroke(5.dp.toPx()))
+                    drawCircle(color, radius, centre, style = Stroke(2.5.dp.toPx()))
+                    // The accuracy disc, then the centre mark ("you are here").
+                    val accuracy = radius * 0.14f
+                    drawCircle(color.copy(alpha = 0.2f), accuracy, centre)
+                    drawCircle(halo, accuracy, centre, style = Stroke(4.dp.toPx()))
+                    drawCircle(color, accuracy, centre, style = Stroke(2.dp.toPx()))
+                    drawCircle(halo, 8.dp.toPx(), centre)
+                    drawCircle(color, 6.dp.toPx(), centre)
+                }
+                stations.forEach { (priceClass, price, _) -> Marker(priceClass, price, word = null) }
+            },
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val canvas = measurables.first().measure(Constraints.fixed(width, height))
+            val markers = measurables.drop(1).map { it.measure(Constraints()) }
+            val radius = minOf(width, height) * CIRCLE_FRACTION
+            // The icon's centre on the station's spot, its price under it.
+            val iconCentre = 10.dp.roundToPx()
+            layout(width, height) {
+                canvas.place(0, 0)
+                markers.forEachIndexed { index, marker ->
+                    val at = stations[index].third
+                    val x = width / 2f + at.x * radius - marker.width / 2f
+                    val y = height / 2f + at.y * radius - iconCentre
+                    marker.place(x.roundToInt(), y.roundToInt())
+                }
+            }
+        }
+    }
+}
+
+/** The near-me circle's radius, as a fraction of the illustration's shorter side. */
+private const val CIRCLE_FRACTION = 0.4f
 
 /** The search bar, and an invented station in the collapsed sheet, starred. */
 @OptIn(ExperimentalMaterial3Api::class)
