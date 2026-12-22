@@ -212,6 +212,7 @@
     <string name="favorite_missing_since">Non presente nei dati dal %1$s</string>
     <string name="favorite_at_spot_now">Ora in questo punto: %1$s</string>
     <string name="action_reset_north">Riorienta a nord</string>
+    <string name="map_description">Mappa dei distributori</string>
 
     <!-- Tutorial al primo avvio (issue #19) -->
     <string name="tutorial_skip">Salta</string>

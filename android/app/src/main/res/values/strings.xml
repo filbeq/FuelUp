@@ -225,6 +225,8 @@
     <string name="favorite_missing_since">Not in the data since %1$s</string>
     <string name="favorite_at_spot_now">At this spot now: %1$s</string>
     <string name="action_reset_north">Reset to north</string>
+    <!-- What TalkBack says for the map, instead of MapLibre's English description -->
+    <string name="map_description">Fuel station map</string>
 
     <!-- First-run tutorial (issue #19): a title and at most one very short line per page -->
     <string name="tutorial_skip">Skip</string>

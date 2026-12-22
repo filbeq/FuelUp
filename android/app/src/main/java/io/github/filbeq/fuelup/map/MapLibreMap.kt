@@ -14,11 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.filbeq.fuelup.PerfLog
+import io.github.filbeq.fuelup.R
 import io.github.filbeq.fuelup.data.Geo
 import io.github.filbeq.fuelup.data.MapArea
 import io.github.filbeq.fuelup.data.UserPosition
@@ -352,7 +354,10 @@ fun MapLibreMap(
         }
     }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    // TalkBack: our own words, in the app's language, instead of MapLibre's
+    // English-only "Showing a Map created with MapLibre…".
+    val description = stringResource(R.string.map_description)
+    AndroidView(factory = { mapView }, modifier = modifier, update = { it.contentDescription = description })
 }
 
 /** The corners of the map inside [insets] (the whole map if they leave nothing), clockwise from the top left. */
