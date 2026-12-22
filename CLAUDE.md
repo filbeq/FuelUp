@@ -711,9 +711,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21, #25);
+Milestones (open issues): 0.4.0: #7, #13, #26 (done: #15–#21, #25);
 0.4.1 (start-up and rendering performance, no new features): #14, #22;
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13, #26; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
@@ -765,9 +765,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- After a launch with the near-me list minimised, the first tap on the
-  my-location button frames the circle partly under the sheet; a second tap is
-  right (seen 2026-12-22, no issue yet).
+- Near-me circle partly under the sheet on the first tap after launch: #26.
 - Approximate vs precise choice in the Android 12+ permission dialog is
   untested (the only test phone runs Android 11).
 - The user's centre mark can hide a nearby cluster's "from" pill (by design:

@@ -1536,3 +1536,6 @@ side panel; compass; process death on Settings (Home, `adb shell am kill
 io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline
 start.
+
+Before 0.4.0, also on the tablet emulator ("Wide screens"): one tutorial replay
+from Settings in landscape (skipped when #25 was done).
