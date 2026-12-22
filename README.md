@@ -17,6 +17,7 @@ Italy (MIMIT). No account, no ads, no tracking.
 ## Features
 
 - Every station in Italy on the map, with its prices, self-service and served.
+- A short introduction on first start, while the prices download.
 - Pick your fuel: each station is marked cheap, average or expensive compared
   with the stations around it (by shape and words too, not by colour alone).
 - The cheapest or nearest stations within 5, 10 or 20 km of you.

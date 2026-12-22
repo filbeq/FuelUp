@@ -547,14 +547,21 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     station names/addresses stay as provided by MIMIT
 - Language: the in-app setting works on every Android version (AppCompat);
   on Android 13+ it is the same setting as the system per-app language picker.
-- First-run tutorial (issue #19, stage C1, `ui/tutorial/`): six pages over
+- First-run tutorial (issue #19, `ui/tutorial/`): six pages over
   the first download, an overlay in `FuelUpApp` (not a back-stack entry; Back
   = previous page, on page 1 leaves the app). Shown when key `tutorial` is
   `STARTED`, or missing with no cache (`NONE`/`STARTED`/`SEEN`,
   `data/Tutorial.kt`): users updating with prices never see it. Real
   components on a drawn invented town (`DrawnMap`, map style's colours, no
   tiles, no parks: green reads as a price); all show-only except page 2's fuel
-  panel, which saves the choice through `MapViewModel.setChoice`. Bottom
+  panel, which saves the choice through `MapViewModel.setChoice`. Page 6:
+  "Inizia ora" and "Usa la mia posizione", which asks for the location
+  permission only on that tap (own launcher, coarse + fine); granted (or
+  already granted) → the tutorial closes and `FuelUpApp` raises the saved
+  `nearMeRequest` counter, on which `MapScreen` runs `openNearMe()`, the
+  my-location button's own code (so "Automatic camera moves" apply; a saved
+  handled counter stops a repeat after rotation); refused → the app starts
+  as usual, no near-me panel, no message. Bottom
   row: Indietro (from page 2; with TalkBack a swipe moves between items, not
   pages), dots centred, Avanti. Phones (smallest width < 600 dp) held in
   portrait while it is open, released when it closes; tablets turn freely.
@@ -628,7 +635,7 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   (`StationLayers.fromPrice`).
 - No analytics, no tracking, no personal data collected.
 
-## Status (2026-12-21)
+## Status (2026-12-22)
 
 Steps 1–7 are done, committed and pushed; CI green. The app is in daily
 personal use on the test phone. Done in step 8 so far:
@@ -696,9 +703,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13, #19 (done: #15–#18, #20, #21);
+Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21);
 0.4.1 (start-up and rendering performance, no new features): #14, #22;
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #19; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
@@ -721,6 +728,11 @@ system's rotation animation takes the touches): unit-tested only.
 tilted map (see "Saved camera"); checked on the phone (45°/30° through both
 rotations and a theme change, compass reset, station brought into view and
 `Reveal` at 60°, flat map as before; a language change not tried).
+#19 (2026-12-22): MIMIT's files in parallel, first-run progress card,
+tutorial with "Use my location" (see "First-run tutorial" and "Data");
+checked on the phone with the test server (grant before and after the data,
+drag before the data → "Search this area", location button after "Inizia
+ora", refusal, already granted, landscape panel) and TalkBack with the owner.
 #20 (2026-12-21): the searched area read from the current layout (see "Area
 list"); it also affected town searches on a fresh start and after near me, not
 only the first download. Checked on the phone with the test server (old and new

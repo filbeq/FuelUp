@@ -562,7 +562,8 @@ shows. When done: `adb reverse --remove tcp:8099` and a plain
 Issue #19, `ui/tutorial/`. On a first run six pages explain the app while the
 prices download underneath; nothing in it shows the download (the first-run
 card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
-(page 6) closes it. Bottom row: "Indietro" / "Back" (from page 2), page dots
+(page 6) closes it; so does "Usa la mia posizione" / "Use my location" (page
+6), which can also open the map near the user (below). Bottom row: "Indietro" / "Back" (from page 2), page dots
 centred, "Avanti" / "Next" (pages 1–5).
 
 | # | Illustration (the app's own component) | Title / line (Italiano · English) |
@@ -621,6 +622,19 @@ centred, "Avanti" / "Next" (pages 1–5).
   are narrow (12 dp page, 8 dp map, 8 dp card sides): with 16/12/12, at 130%
   font "Methane" didn't fit its tile and the example price wrapped. Page 4's
   pair shrinks below 1.25× when it doesn't fit ("Benzina · Servito").
+- **Use my location** (page 6, outlined, under "Inizia ora"): asks for the
+  location permission only on this tap (the tutorial's own launcher, coarse +
+  fine like the my-location button). Granted, or already granted (no
+  dialog): the tutorial closes (`SEEN`) and `FuelUpApp` raises
+  `nearMeRequest`, a saved counter; `MapScreen` runs `openNearMe()` for each
+  new value (the same function as the my-location button) and saves the last
+  one handled, so a rotation or a restored process doesn't run it again. So
+  issue #17's rules hold: the circle is framed at once (map on the user, card
+  at the top while the download runs), framed again when the list is
+  measured, unless the user moved the map meanwhile ("Cerca in questa zona"
+  then). Refused: the tutorial closes, the app starts as usual (no panel, no
+  denial message). The launch fix (permission already granted at start) is
+  separate and unchanged.
 - **Reset for a test** (FuelUp Dev only; move the real cache aside, don't delete it):
 
   ```bash
@@ -655,6 +669,16 @@ centred, "Avanti" / "Next" (pages 1–5).
   requested orientation stays unspecified. uiautomator reports the bottom
   row as `[0,0][0,0]` on the Redmi: it clips at 2254 px (MIUI's display
   height without the navigation area); taps there work.
+- "Use my location" checked on the Redmi (22 Dec 2026, test server
+  `delay=25&rate=150`, permission revoked with `pm revoke` on the `.debug` id):
+  grant before the data → map on the user at once, card on top, list and
+  re-fit when the prices arrive; grant then drag before the data → map stays,
+  "Cerca in questa zona"; "Inizia ora" then the my-location button: same as
+  from the tutorial; grant after the data; refuse → Italy, no panel, `SEEN`;
+  already granted (`pm grant`) → no dialog, near me; then landscape: side
+  panel, no second locate. Screenrecords kept local. Android 11 has no `pm
+  clear-permission-flags`: one refusal there sets `USER_FIXED` (the dialog
+  never comes again); `pm grant` restores the grant, not the flags.
 - **TalkBack** (checked with the owner on the Redmi, 22 Dec 2026, TalkBack in
   Italian). Order on each page: Salta → title (heading) → line → the page's
   working panel (page 2 only) → Indietro → "Pagina 2 di 6" → Avanti; the text
