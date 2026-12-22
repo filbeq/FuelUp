@@ -18,6 +18,12 @@ average or expensive compared with the ones nearby. You can also:
 The app keeps the last prices it downloaded, so you can look them up offline.
 It is in English and Italian.
 
+<p>
+  <img src="docs/screenshots/map.webp" width="32%" alt="Map of central Milan with petrol prices: green markers for cheap stations, grey for average, orange for expensive, and circles that group several stations">
+  <img src="docs/screenshots/nearby.webp" width="32%" alt="Stations within 5 km of a position in Milan, listed from the cheapest, with a circle on the map showing the area">
+  <img src="docs/screenshots/station.webp" width="32%" alt="A station selected on the map, with its petrol price, how it compares with stations nearby, and a Navigate button">
+</p>
+
 ## Install
 
 FuelUp needs Android 8 or later. It is still a pre-release and is not on the
