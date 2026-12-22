@@ -555,13 +555,15 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   components on a drawn invented town (`DrawnMap`, map style's colours, no
   tiles, no parks: green reads as a price); all show-only except page 2's fuel
   panel, which saves the choice through `MapViewModel.setChoice`. Page 6:
-  "Inizia ora" and "Usa la mia posizione", which asks for the location
-  permission only on that tap (own launcher, coarse + fine); granted (or
+  a preview of near me (position, circle, example stations, drawn like the
+  map's), filled "Vedi i distributori vicini" / "Show stations near me",
+  which asks for the location permission only on that tap (own launcher, coarse + fine); granted (or
   already granted) → the tutorial closes and `FuelUpApp` raises the saved
   `nearMeRequest` counter, on which `MapScreen` runs `openNearMe()`, the
   my-location button's own code (so "Automatic camera moves" apply; a saved
   handled counter stops a repeat after rotation); refused → the app starts
-  as usual, no near-me panel, no message. Bottom
+  as usual, no near-me panel, no message. Text button "Inizia senza
+  posizione" / "Start without location": just the map. Bottom
   row: Indietro (from page 2; with TalkBack a swipe moves between items, not
   pages), dots centred, Avanti. Phones (smallest width < 600 dp) held in
   portrait while it is open, released when it closes; tablets turn freely.
@@ -729,7 +731,7 @@ tilted map (see "Saved camera"); checked on the phone (45°/30° through both
 rotations and a theme change, compass reset, station brought into view and
 `Reveal` at 60°, flat map as before; a language change not tried).
 #19 (2026-12-22): MIMIT's files in parallel, first-run progress card,
-tutorial with "Use my location" (see "First-run tutorial" and "Data");
+tutorial with "Show stations near me" (see "First-run tutorial" and "Data");
 checked on the phone with the test server (grant before and after the data,
 drag before the data → "Search this area", location button after "Inizia
 ora", refusal, already granted, landscape panel) and TalkBack with the owner.

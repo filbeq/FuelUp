@@ -561,10 +561,12 @@ shows. When done: `adb reverse --remove tcp:8099` and a plain
 
 Issue #19, `ui/tutorial/`. On a first run six pages explain the app while the
 prices download underneath; nothing in it shows the download (the first-run
-card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
-(page 6) closes it; so does "Usa la mia posizione" / "Use my location" (page
-6), which can also open the map near the user (below). Bottom row: "Indietro" / "Back" (from page 2), page dots
-centred, "Avanti" / "Next" (pages 1–5).
+card does, once it is closed). Page 6 has two ways in: "Vedi i distributori
+vicini" / "Show stations near me" (filled: asks for the location and opens
+the map near the user, below) and "Inizia senza posizione" / "Start without
+location" (text button: just the map). Skip (pages 1–5) closes it too. Bottom
+row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
+(pages 1–5).
 
 | # | Illustration (the app's own component) | Title / line (Italiano · English) |
 |---|---|---|
@@ -573,10 +575,10 @@ centred, "Avanti" / "Next" (pages 1–5).
 | 3 | Three markers (`StationIcons`), example price and class word under each | Verde conviene, rosso no · Green is cheap, red isn't / Rispetto ai distributori vicini. · Compared with nearby stations. |
 | 4 | Date pill (`DataDatePill`, yesterday 08:00) 1.25× with the fuel button beside it, dimmed | Prezzi di ieri alle 8:00 · Yesterday's prices at 8:00 / Si aggiornano da soli ogni giorno. · They update by themselves every day. |
 | 5 | Search bar, an invented starred station (`StationSheetHeader`, "Esempio" / "Example" above, silent for TalkBack) | Cerca e salva i preferiti · Search and save favourites |
-| 6 | The drawn map alone, "Inizia ora" | Pronto? · Ready? |
+| 6 | Near-me preview: the position as the map draws it (accuracy disc, centre mark), the near-me circle, four example stations (cheap, two average, expensive) with prices of the chosen fuel; the two buttons | Pronto? · Ready? |
 
 - **When** (`data/Tutorial.kt`): key `tutorial` in `settings.xml`, `NONE` →
-  `STARTED` (written when shown) → `SEEN` (Skip or Start now). Shown when
+  `STARTED` (written when shown) → `SEEN` (Skip or either page 6 button). Shown when
   `STARTED`, or `NONE` with no saved prices (`StationRepository.hasCache`:
   meta.json and stations.json exist). So users updating from an older version
   (prices, no key) never see it; one closed halfway (Back on page 1, swiped
@@ -622,7 +624,7 @@ centred, "Avanti" / "Next" (pages 1–5).
   are narrow (12 dp page, 8 dp map, 8 dp card sides): with 16/12/12, at 130%
   font "Methane" didn't fit its tile and the example price wrapped. Page 4's
   pair shrinks below 1.25× when it doesn't fit ("Benzina · Servito").
-- **Use my location** (page 6, outlined, under "Inizia ora"): asks for the
+- **Show stations near me** (page 6, the filled button): asks for the
   location permission only on this tap (the tutorial's own launcher, coarse +
   fine like the my-location button). Granted, or already granted (no
   dialog): the tutorial closes (`SEEN`) and `FuelUpApp` raises
@@ -634,7 +636,17 @@ centred, "Avanti" / "Next" (pages 1–5).
   measured, unless the user moved the map meanwhile ("Cerca in questa zona"
   then). Refused: the tutorial closes, the app starts as usual (no panel, no
   denial message). The launch fix (permission already granted at start) is
-  separate and unchanged.
+  separate and unchanged, so with the permission already granted "Inizia
+  senza posizione" also opens on the user, list minimised, as any start.
+- **Near-me preview** (page 6, `NearMeIllustration`): drawn like the map's
+  `UserLocationLayers` (circle 2.5 dp on a 5 dp half-transparent halo,
+  accuracy disc 20% with 2 dp line on a 4 dp halo, 12 dp centre mark in an
+  8 dp-radius halo ring) in `LocationColor*`/`LocationHalo*` by the map
+  style's darkness (`mapDark`), not the app theme; circle radius 40% of the
+  illustration's shorter side, stations placed as fractions of it (icon
+  centre on the spot), prices only (page 3 explained the colours).
+  Show-only. At 130% font on the Redmi both buttons stay well above the
+  bottom row, so the illustration keeps the other pages' height.
 - **Reset for a test** (FuelUp Dev only; move the real cache aside, don't delete it):
 
   ```bash
@@ -655,7 +667,7 @@ centred, "Avanti" / "Next" (pages 1–5).
   dark map style, IT/EN, 130% font, landscape; page 2 choices (GPL, Metano,
   Gasolio · Servito) saved and shown on pages 3–5 and on the map; GPL chosen
   during the download → map ranked for GPL; Skip on page 1 → Benzina · Self;
-  Skip, Start now before and after the data; Back through the pages and on
+  Skip, "Inizia ora" (now "Inizia senza posizione") before and after the data; Back through the pages and on
   page 1; closed halfway after the data arrived; rotation and process death
   keep the page; system dark mode switched mid-tutorial; swipes over the
   components turn pages, taps on show-only ones change nothing (screenshots
@@ -669,16 +681,18 @@ centred, "Avanti" / "Next" (pages 1–5).
   requested orientation stays unspecified. uiautomator reports the bottom
   row as `[0,0][0,0]` on the Redmi: it clips at 2254 px (MIUI's display
   height without the navigation area); taps there work.
-- "Use my location" checked on the Redmi (22 Dec 2026, test server
+- "Use my location" (now "Vedi i distributori vicini") checked on the Redmi (22 Dec 2026, test server
   `delay=25&rate=150`, permission revoked with `pm revoke` on the `.debug` id):
   grant before the data → map on the user at once, card on top, list and
   re-fit when the prices arrive; grant then drag before the data → map stays,
-  "Cerca in questa zona"; "Inizia ora" then the my-location button: same as
+  "Cerca in questa zona"; "Inizia ora" (now "Inizia senza posizione") then the my-location button: same as
   from the tutorial; grant after the data; refuse → Italy, no panel, `SEEN`;
   already granted (`pm grant`) → no dialog, near me; then landscape: side
   panel, no second locate. Screenrecords kept local. Android 11 has no `pm
   clear-permission-flags`: one refusal there sets `USER_FIXED` (the dialog
   never comes again); `pm grant` restores the grant, not the flags.
+  After the button rework (22 Dec): page 6 light and dark, 130% font (both
+  buttons fit), each button once (permission already granted).
 - **TalkBack** (checked with the owner on the Redmi, 22 Dec 2026, TalkBack in
   Italian). Order on each page: Salta → title (heading) → line → the page's
   working panel (page 2 only) → Indietro → "Pagina 2 di 6" → Avanti; the text
