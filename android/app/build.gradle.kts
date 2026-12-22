@@ -32,6 +32,27 @@ val releaseStoreFile = signingValue("RELEASE_KEYSTORE_FILE", "storeFile")
 
 val appVersionName = "0.3.1" // bump for every release, see DEVELOPMENT.md "Releases"
 
+/**
+ * The daily "is there a newer version?" question to GitHub (DEVELOPMENT.md
+ * "Update notice"). -PupdateCheck=false leaves it out of a release build: a
+ * Play Store build must be built that way.
+ */
+val updateCheck = providers.gradleProperty("updateCheck").getOrElse("true").toBoolean()
+
+/**
+ * The same check in FuelUp Dev (debug and measure builds): off, because its link
+ * leads to the release app, unless -PreleasesUrl=... says where to ask.
+ * -PinstalledVersion=0.3.0: the version to compare with, instead of the real one.
+ */
+val testReleasesUrl = providers.gradleProperty("releasesUrl").getOrElse("")
+val testAppVersion = providers.gradleProperty("installedVersion").getOrElse("")
+
+fun com.android.build.api.dsl.ApplicationBuildType.updateCheckForDev() {
+    buildConfigField("boolean", "UPDATE_CHECK", "${testReleasesUrl.isNotEmpty()}")
+    buildConfigField("String", "TEST_RELEASES_URL", "\"$testReleasesUrl\"")
+    buildConfigField("String", "TEST_APP_VERSION", "\"$testAppVersion\"")
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -51,6 +72,8 @@ android {
         // Other addresses for the data, in debug builds only (see below).
         buildConfigField("String", "TEST_PAGES_URL", "\"\"")
         buildConfigField("String", "TEST_MIMIT_URL", "\"\"")
+        buildConfigField("String", "TEST_RELEASES_URL", "\"\"")
+        buildConfigField("String", "TEST_APP_VERSION", "\"\"")
     }
 
     signingConfigs {
@@ -79,6 +102,7 @@ android {
             // test server on the PC (DEVELOPMENT.md "Testing failed downloads").
             buildConfigField("String", "TEST_PAGES_URL", "\"${providers.gradleProperty("pagesUrl").getOrElse("")}\"")
             buildConfigField("String", "TEST_MIMIT_URL", "\"${providers.gradleProperty("mimitUrl").getOrElse("")}\"")
+            updateCheckForDev()
         }
         release {
             // R8: removes unused code (incl. the debug-only branches behind
@@ -97,6 +121,7 @@ android {
                 "proguard-rules.pro",
             )
             buildConfigField("boolean", "PERF_LOG", "false")
+            buildConfigField("boolean", "UPDATE_CHECK", "$updateCheck")
         }
         // Release-like build for timing measurements (DEVELOPMENT.md "Measuring
         // start-up"): R8 and resource shrinking like release, not debuggable,
@@ -114,6 +139,7 @@ android {
             }
             // PerfLog on: timings in logcat (FuelUpPerf).
             buildConfigField("boolean", "PERF_LOG", "true")
+            updateCheckForDev()
         }
     }
 

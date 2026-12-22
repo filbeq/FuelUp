@@ -1,0 +1,134 @@
+[
+  {
+    "url": "https://api.github.com/repos/filbeq/FuelUp/releases/480792666",
+    "html_url": "https://github.com/filbeq/FuelUp/releases/tag/v0.3.1",
+    "id": 480792666,
+    "tag_name": "v0.3.1",
+    "target_commitish": "main",
+    "name": "FuelUp 0.3.1",
+    "draft": false,
+    "immutable": false,
+    "prerelease": true,
+    "created_at": "2026-12-13T20:38:54Z",
+    "published_at": "2026-12-13T20:45:49Z",
+    "assets": [
+      {
+        "id": 876332016,
+        "name": "FuelUp-0.3.1.apk",
+        "label": "",
+        "content_type": "application/vnd.android.package-archive",
+        "state": "uploaded",
+        "size": 24733182,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.3.1/FuelUp-0.3.1.apk"
+      },
+      {
+        "id": 876332018,
+        "name": "mapping-0.3.1.txt",
+        "label": "",
+        "content_type": "text/plain; charset=utf-8",
+        "state": "uploaded",
+        "size": 49110261,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.3.1/mapping-0.3.1.txt"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/filbeq/FuelUp/releases/421646285",
+    "html_url": "https://github.com/filbeq/FuelUp/releases/tag/v0.3.0",
+    "id": 421646285,
+    "tag_name": "v0.3.0",
+    "target_commitish": "main",
+    "name": "FuelUp 0.3.0",
+    "draft": false,
+    "immutable": false,
+    "prerelease": true,
+    "created_at": "2026-10-23T08:28:45Z",
+    "published_at": "2026-10-23T09:13:01Z",
+    "assets": [
+      {
+        "id": 668589885,
+        "name": "FuelUp-0.3.0.apk",
+        "label": "",
+        "content_type": "application/vnd.android.package-archive",
+        "state": "uploaded",
+        "size": 24732850,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.3.0/FuelUp-0.3.0.apk"
+      },
+      {
+        "id": 668589884,
+        "name": "mapping-0.3.0.txt",
+        "label": "",
+        "content_type": "text/plain; charset=utf-8",
+        "state": "uploaded",
+        "size": 49092520,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.3.0/mapping-0.3.0.txt"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/filbeq/FuelUp/releases/406800352",
+    "html_url": "https://github.com/filbeq/FuelUp/releases/tag/v0.2.0",
+    "id": 406800352,
+    "tag_name": "v0.2.0",
+    "target_commitish": "main",
+    "name": "FuelUp 0.2.0",
+    "draft": false,
+    "immutable": false,
+    "prerelease": true,
+    "created_at": "2026-10-08T12:14:53Z",
+    "published_at": "2026-10-08T12:24:30Z",
+    "assets": [
+      {
+        "id": 621763518,
+        "name": "FuelUp-0.2.0.apk",
+        "label": "",
+        "content_type": "application/vnd.android.package-archive",
+        "state": "uploaded",
+        "size": 24697234,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.2.0/FuelUp-0.2.0.apk"
+      },
+      {
+        "id": 621763521,
+        "name": "mapping-0.2.0.txt",
+        "label": "",
+        "content_type": "text/plain; charset=utf-8",
+        "state": "uploaded",
+        "size": 48599281,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.2.0/mapping-0.2.0.txt"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/filbeq/FuelUp/releases/402634573",
+    "html_url": "https://github.com/filbeq/FuelUp/releases/tag/v0.1.0",
+    "id": 402634573,
+    "tag_name": "v0.1.0",
+    "target_commitish": "main",
+    "name": "FuelUp 0.1.0",
+    "draft": false,
+    "immutable": false,
+    "prerelease": true,
+    "created_at": "2026-10-03T18:13:34Z",
+    "published_at": "2026-10-03T18:18:10Z",
+    "assets": [
+      {
+        "id": 608294434,
+        "name": "FuelUp-0.1.0.apk",
+        "label": "",
+        "content_type": "application/vnd.android.package-archive",
+        "state": "uploaded",
+        "size": 24695326,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.1.0/FuelUp-0.1.0.apk"
+      },
+      {
+        "id": 608294436,
+        "name": "mapping-0.1.0.txt",
+        "label": "",
+        "content_type": "text/plain; charset=utf-8",
+        "state": "uploaded",
+        "size": 48217964,
+        "browser_download_url": "https://github.com/filbeq/FuelUp/releases/download/v0.1.0/mapping-0.1.0.txt"
+      }
+    ]
+  }
+]

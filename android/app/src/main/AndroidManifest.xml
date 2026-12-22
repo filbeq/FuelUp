@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Prices: from MIMIT and from the copy published on GitHub Pages; map tiles.
+    <!-- Prices: from MIMIT and from the copy published on GitHub Pages; map tiles;
+         GitHub, asked once a day whether a newer version exists.
          (MapLibre declares it too, but the app must not depend on that.) -->
     <uses-permission android:name="android.permission.INTERNET" />
 

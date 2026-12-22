@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Fake data server for debug builds: the published copy and MIMIT's two files,
-with failures chosen on the PC. See DEVELOPMENT.md, "Testing failed downloads".
+"""Fake data server for debug builds: the published copy, MIMIT's two files and
+GitHub's list of releases, with failures chosen on the PC. See DEVELOPMENT.md,
+"Testing failed downloads" and "Update notice".
 
     tools/test-server.py --mimit data --copy out
 
@@ -16,6 +17,9 @@ delay  seconds (0-25) before each data file starts, so there is time to use the
        app during a download; date checks stay fast. The app gives up after 30 s.
 rate   KB/s for each data file (0 = as fast as possible), to watch the download's
        progress; e.g. rate=200 sends MIMIT's two files in ~20 s.
+releases  ok | draft | noapk | badlink | badjson | 403 | 500 | silent
+release   the newest version in the list (any text; default 0.10.0); the real
+          0.3.1 always follows it
 
 Each data request is printed, so a download made twice shows. Python stdlib only.
 """
@@ -35,12 +39,14 @@ STATIONS = "anagrafica_impianti_attivi.csv"
 MODES = {
     "copy": {"ok", "empty", "sha", "cut", "500", "baddate", "schema", "nometa"},
     "mimit": {"ok", "500", "silent", "cut", "baddate"},
+    "releases": {"ok", "draft", "noapk", "badlink", "badjson", "403", "500", "silent"},
     "delay": {str(seconds) for seconds in range(26)},
 }
 NUMBERS = {"rate"}  # any whole number
 
 yesterday = str(datetime.date.today() - datetime.timedelta(days=1))
-state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday, "delay": "0", "rate": "0"}
+state = {"copy": "ok", "mimit": "ok", "copy_date": yesterday, "mimit_date": yesterday, "delay": "0", "rate": "0",
+         "releases": "ok", "release": "0.10.0"}
 
 
 def copy_files(folder):
@@ -60,6 +66,26 @@ def copy_files(folder):
     return json.dumps(meta).encode(), stations
 
 
+def release_list():
+    """Like GitHub's answer, with the fields the app reads."""
+    mode = state["releases"]
+
+    def release(version, draft=False, apk=True, owner="filbeq"):
+        names = [f"mapping-{version}.txt"] + ([f"FuelUp-{version}.apk"] if apk else [])
+        return {
+            "tag_name": f"v{version}",
+            "html_url": f"https://github.com/{owner}/FuelUp/releases/tag/v{version}",
+            "draft": draft,
+            "prerelease": True,
+            "assets": [{"name": name, "state": "uploaded"} for name in names],
+        }
+
+    newest = release(
+        state["release"], draft=mode == "draft", apk=mode != "noapk", owner="someone-else" if mode == "badlink" else "filbeq"
+    )
+    return json.dumps([newest, release("0.3.1")]).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
@@ -72,6 +98,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.copy(name)
         if name in (PRICES, STATIONS):
             return self.mimit(name, start)
+        if name == "releases":
+            return self.releases()
         self.send_error(404)
 
     def change(self, changes):
@@ -110,6 +138,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(body[: int(start.rsplit("-", 1)[1]) + 1], code=206)
         time.sleep(int(state["delay"]))
         self.reply(body, cut=mode == "cut", throttle=True)
+
+    def releases(self):
+        mode = state["releases"]
+        if mode == "silent":
+            return self.close_silently()
+        if mode == "403":  # GitHub's limit on requests per IP address
+            return self.reply(b'{"message":"API rate limit exceeded"}', code=403)
+        if mode == "500":
+            return self.send_error(500)
+        self.reply(b"<html>" if mode == "badjson" else release_list())
 
     def reply(self, body, code=200, cut=False, throttle=False):
         self.send_response(code)
