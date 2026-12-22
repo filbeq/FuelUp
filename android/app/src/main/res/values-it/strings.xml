@@ -236,4 +236,8 @@
     <string name="sheet_handle">Maniglia del pannello</string>
     <string name="action_sheet_expand">Espandi</string>
     <string name="action_sheet_collapse">Riduci</string>
+    <!-- Where the list in that sheet is, read by TalkBack. -->
+    <string name="sheet_at_header">Solo intestazione</string>
+    <string name="sheet_at_first">Primi distributori</string>
+    <string name="sheet_at_all">Elenco intero</string>
 </resources>

@@ -255,6 +255,7 @@ fun MapScreen(
                 when {
                     !sheetWanted -> SheetStop.Hidden
                     sheetExpanded -> SheetStop.Expanded
+                    listShown && nearbyMinimised -> SheetStop.Header
                     else -> SheetStop.Collapsed
                 },
             )
@@ -277,7 +278,7 @@ fun MapScreen(
             // Dragged all the way up: the list is back in full.
             if (value == SheetStop.Expanded) nearbyMinimised = false
             // Back to the collapsed sheet: show the first rows again.
-            if (value == SheetStop.Collapsed && previous == SheetStop.Expanded) nearbyListState.scrollToItem(0)
+            if ((value == SheetStop.Collapsed || value == SheetStop.Header) && previous == SheetStop.Expanded) nearbyListState.scrollToItem(0)
             sheetExpanded = value == SheetStop.Expanded
             previous = value
         }
@@ -368,9 +369,14 @@ fun MapScreen(
             if (sheetState?.settled == SheetStop.Expanded) sheetState.moveTo(SheetStop.Collapsed) else closePanel()
         }
     }
-    // Minimising also lowers an expanded sheet.
+    // Minimised or brought back other than by hand (a map tap, the title, the my-location button).
     LaunchedEffect(nearbyMinimised, sheetState) {
-        if (nearbyMinimised && sheetState?.settled == SheetStop.Expanded) sheetState.moveTo(SheetStop.Collapsed)
+        if (sheetState == null || !listShown || sheetState.target == SheetStop.Hidden) return@LaunchedEffect
+        if (nearbyMinimised) {
+            if (sheetState.target != SheetStop.Header) sheetState.moveTo(SheetStop.Header)
+        } else if (sheetState.target == SheetStop.Header) {
+            sheetState.moveTo(SheetStop.Collapsed)
+        }
     }
     // An empty spot on the map: leave the station (back to what was there before),
     // else lower the "near me" list.
@@ -389,12 +395,7 @@ fun MapScreen(
     var nearbyHeaderPx by remember { mutableIntStateOf(0) }
     var nearbyCollapsedPx by remember { mutableIntStateOf(0) }
     val navBarPx = WindowInsets.navigationBars.getBottom(density)
-    val contentPeekPx = when {
-        !listShown -> headerHeightPx
-        nearbyMinimised -> nearbyHeaderPx
-        else -> nearbyCollapsedPx
-    }
-    val collapsedPx = handleHeightPx + contentPeekPx + navBarPx
+    val collapsedPx = handleHeightPx + (if (listShown) nearbyCollapsedPx else headerHeightPx) + navBarPx
 
     // The fuel choice panel (fuel, self/served, legend); kept open across rotation.
     var fuelPanelOpen by rememberSaveable { mutableStateOf(false) }
@@ -1006,7 +1007,15 @@ fun MapScreen(
     Box(screenModifier) {
         mapArea()
         if (sheetState != null) {
-            MapSheet(sheetState, collapsedPx = collapsedPx, onClosed = onSheetClosed) {
+            MapSheet(
+                sheetState,
+                collapsedPx = collapsedPx,
+                list = listShown,
+                headerPx = (handleHeightPx + nearbyHeaderPx + navBarPx).takeIf { listShown && nearbyHeaderPx > 0 },
+                minimised = nearbyMinimised,
+                onMinimised = { nearbyMinimised = it },
+                onClosed = onSheetClosed,
+            ) {
                 // Fully expanded, the sheet stops just below the status bar (the map runs under it).
                 val sheetMaxPx = mapHeightPx - WindowInsets.statusBars.getTop(density) - handleHeightPx - with(density) { 8.dp.roundToPx() }
                 Column(

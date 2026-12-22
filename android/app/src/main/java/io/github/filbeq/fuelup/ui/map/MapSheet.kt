@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.filbeq.fuelup.R
@@ -80,21 +83,32 @@ class MapSheetState(initial: SheetStop) {
     internal val positions: Map<SheetStop, Float>
         get() = SheetStop.entries.filter(drag.anchors::hasPositionFor).associateWith(drag.anchors::positionOf)
 
-    /** The stops for the heights now measured: the sheet stays at its own, wherever that now is. */
-    internal fun place(positions: Map<SheetStop, Float>) {
-        val stop = if (target in positions) target else SheetStop.Collapsed
-        drag.updateAnchors(DraggableAnchors { positions.forEach { (stop, y) -> stop at y } }, stop)
+    /**
+     * The stops for the heights now measured: the sheet stays at its own,
+     * wherever that now is. A list that was [minimised] rests on its header,
+     * also when it comes back after a station.
+     */
+    internal fun place(positions: Map<SheetStop, Float>, minimised: Boolean) {
+        val anchors = DraggableAnchors { positions.forEach { (stop, y) -> stop at y } }
+        if (anchors == drag.anchors) return
+        target = when {
+            target == SheetStop.Hidden -> SheetStop.Hidden
+            target == SheetStop.Expanded && SheetStop.Expanded in positions -> SheetStop.Expanded
+            minimised && SheetStop.Header in positions -> SheetStop.Header
+            else -> SheetStop.Collapsed
+        }
+        drag.updateAnchors(anchors, target)
     }
 
     /** Slides to [stop]; interrupted (by an exception) if the user or another move takes over. */
     suspend fun moveTo(stop: SheetStop, velocity: Float = 0f, spec: AnimationSpec<Float> = if (stop == SheetStop.Expanded) SLIDE else QUICK) {
-        target = stop
+        // Nothing listed: the header is all there is.
+        target = if (stop == SheetStop.Header && stop !in positions) SheetStop.Collapsed else stop
         var speed = velocity
-        fun to(anchors: DraggableAnchors<SheetStop>) = anchors.positionOf(if (anchors.hasPositionFor(stop)) stop else SheetStop.Collapsed)
         do {
             // Run again from where it is if the heights change on the way.
             drag.anchoredDrag { anchors ->
-                val to = to(anchors)
+                val to = anchors.positionOf(target)
                 if (to.isNaN() || offset().isNaN()) return@anchoredDrag
                 animating = true
                 try {
@@ -108,8 +122,8 @@ class MapSheetState(initial: SheetStop) {
                 }
             }
             // Heights that change just as the move ends are noticed by neither
-            // the move nor [place], and would leave the sheet off its stop.
-        } while (abs(to(drag.anchors) - offset()) > 0.5f)
+            // the move nor [place]: after a rotation the sheet stayed off screen.
+        } while (abs(drag.anchors.positionOf(target) - offset()) > 0.5f)
     }
 
     private fun offset() = drag.offset
@@ -147,20 +161,37 @@ class MapSheetState(initial: SheetStop) {
  * expanded (issue #26); this one looks and moves the same.
  *
  * Fills its parent's width; [collapsedPx] is its visible height when collapsed,
- * handle included. [onClosed]: the user closed it (dragged it away, or the
+ * handle included. A [list] settles by its own rule ([SheetSettle.list]) and can
+ * also rest on its header, [headerPx] tall (null = no such stop now);
+ * [minimised] tells that it does, and [onMinimised] that the user moved it
+ * there or away. [onClosed]: the user closed it (dragged it away, or the
  * handle's action), once it's gone; not called when the app hides it.
  */
 @Composable
-fun MapSheet(state: MapSheetState, collapsedPx: Int, onClosed: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun MapSheet(
+    state: MapSheetState,
+    collapsedPx: Int,
+    list: Boolean,
+    headerPx: Int?,
+    minimised: Boolean,
+    onMinimised: (Boolean) -> Unit,
+    onClosed: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val currentOnClosed by rememberUpdatedState(onClosed)
+    // Where the finger is on the map; not state, only read when it lets go.
+    val finger = remember { FloatArray(1) }
     val release: (Float) -> Unit = { velocity ->
-        val stop = with(density) {
-            SheetSettle.station(
-                state.positions, state.settled, state.top, velocity, SheetSettle.STEP_DP.dp.toPx(), SheetSettle.SWIPE_DP_PER_SECOND.dp.toPx(),
-            )
+        val step = with(density) { SheetSettle.STEP_DP.dp.toPx() }
+        val swipe = with(density) { SheetSettle.SWIPE_DP_PER_SECOND.dp.toPx() }
+        val stop = if (list) {
+            SheetSettle.list(state.positions, state.target, state.top, velocity, finger[0], step, swipe)
+        } else {
+            SheetSettle.station(state.positions, state.settled, state.top, velocity, step, swipe)
         }
+        if (list && stop != SheetStop.Hidden) onMinimised(stop == SheetStop.Header)
         scope.launch {
             state.release(stop, velocity)
             // Reached only if nothing opened the sheet again on the way.
@@ -178,10 +209,17 @@ fun MapSheet(state: MapSheetState, collapsedPx: Int, onClosed: () -> Unit, conte
                 val positions = buildMap {
                     put(SheetStop.Hidden, height.toFloat())
                     put(SheetStop.Collapsed, (height - collapsedPx).toFloat())
+                    if (headerPx != null && headerPx < collapsedPx) put(SheetStop.Header, (height - headerPx).toFloat())
                     if (sheet.height != collapsedPx) put(SheetStop.Expanded, (height - sheet.height).toFloat())
                 }
-                Snapshot.withoutReadObservation { state.place(positions) }
+                Snapshot.withoutReadObservation { state.place(positions, minimised) }
                 layout(sheet.width, height) { sheet.place(0, state.top.roundToInt()) }
+            }
+            .pointerInput(state) {
+                awaitPointerEventScope {
+                    // Only watched (first pass, nothing consumed).
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()?.let { finger[0] = state.top + it.position.y }
+                }
             }
             .nestedScroll(nestedScroll)
             .draggable(
@@ -198,7 +236,11 @@ fun MapSheet(state: MapSheetState, collapsedPx: Int, onClosed: () -> Unit, conte
         Column(Modifier.fillMaxWidth()) {
             SheetHandle(
                 state,
-                onMove = { scope.launch { state.moveTo(it) } },
+                list,
+                onMove = { stop ->
+                    if (list) onMinimised(stop == SheetStop.Header)
+                    scope.launch { state.moveTo(stop) }
+                },
                 onClose = {
                     scope.launch {
                         state.moveTo(SheetStop.Hidden)
@@ -214,21 +256,32 @@ fun MapSheet(state: MapSheetState, collapsedPx: Int, onClosed: () -> Unit, conte
 
 /** The bar at the top of the sheet; for TalkBack, the button that moves it. */
 @Composable
-private fun SheetHandle(state: MapSheetState, onMove: (SheetStop) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun SheetHandle(state: MapSheetState, list: Boolean, onMove: (SheetStop) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.sheet_handle)
     val expandLabel = stringResource(R.string.action_sheet_expand)
     val collapseLabel = stringResource(R.string.action_sheet_collapse)
     val closeLabel = stringResource(R.string.action_close)
-    val expanded = state.settled == SheetStop.Expanded
-    val canExpand = !expanded && SheetStop.Expanded in state.positions
+    val stop = state.settled
+    val expanded = stop == SheetStop.Expanded
+    // One stop up and one down, of those there are now.
+    val stops = SheetStop.entries.filter { it != SheetStop.Hidden && it in state.positions }
+    val up = stops.firstOrNull { it > stop }
+    val down = stops.lastOrNull { it < stop }
+    val where = when {
+        !list -> null
+        stop == SheetStop.Header -> stringResource(R.string.sheet_at_header)
+        stop == SheetStop.Collapsed -> stringResource(R.string.sheet_at_first)
+        else -> stringResource(R.string.sheet_at_all)
+    }
     Box(
         modifier
             .onSizeChanged { state.handlePx = it.height }
-            .clickable(onClickLabel = if (expanded) closeLabel else expandLabel) { if (expanded) onClose() else onMove(SheetStop.Expanded) }
+            .clickable(onClickLabel = if (expanded) closeLabel else expandLabel) { if (expanded) onClose() else up?.let(onMove) }
             .semantics(mergeDescendants = true) {
                 contentDescription = label
-                if (canExpand) expand(expandLabel) { onMove(SheetStop.Expanded); true }
-                if (expanded) collapse(collapseLabel) { onMove(SheetStop.Collapsed); true }
+                where?.let { stateDescription = it }
+                up?.let { expand(expandLabel) { onMove(it); true } }
+                down?.let { collapse(collapseLabel) { onMove(it); true } }
                 dismiss(closeLabel) { onClose(); true }
             }
             .padding(vertical = 22.dp),

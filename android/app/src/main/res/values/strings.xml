@@ -252,4 +252,8 @@
     <string name="sheet_handle">Drag handle</string>
     <string name="action_sheet_expand">Expand</string>
     <string name="action_sheet_collapse">Collapse</string>
+    <!-- Where the list in that sheet is, read by TalkBack. -->
+    <string name="sheet_at_header">Header only</string>
+    <string name="sheet_at_first">First stations</string>
+    <string name="sheet_at_all">Full list</string>
 </resources>

@@ -6,6 +6,8 @@ import kotlin.math.abs
 enum class SheetStop {
     /** Closed. */
     Hidden,
+    /** Only a list's title, order and radius. Not every content has it. */
+    Header,
     /** The first lines: a station's name and prices, a list's header and first rows. */
     Collapsed,
     /** Everything. */
@@ -24,6 +26,52 @@ object SheetSettle {
 
     /** So does one released at this speed or more, however short (Material's value). */
     const val SWIPE_DP_PER_SECOND = 125f
+
+    /**
+     * A list closes when let go below this share of its header-only height, from
+     * the bottom of the screen: the strip in which a long drag closes it.
+     */
+    const val CLOSE_SHARE = 0.5f
+
+    /**
+     * The rule for a list, which can also rest on its header ([SheetStop.Header];
+     * missing when nothing is listed). Dragged [stepPx] or let go at [swipePx]
+     * per second, it goes one stop on from [start], or further, to the stop
+     * nearest to where it is let go; a flick back returns it to [start].
+     *
+     * From above its lowest stop it closes only by where it is let go, never by
+     * speed: with its top edge in the strip of [CLOSE_SHARE], or with the
+     * [finger] there after moving it as far as from the collapsed position to
+     * the strip (a long drag that began on a row, far below the top edge).
+     */
+    fun list(
+        positions: Map<SheetStop, Float>,
+        start: SheetStop,
+        released: Float,
+        velocity: Float,
+        finger: Float,
+        stepPx: Float,
+        swipePx: Float,
+    ): SheetStop {
+        val from = positions[start] ?: return start
+        val bottom = positions[SheetStop.Hidden] ?: return start
+        val open = positions - SheetStop.Hidden
+        val moved = released - from
+        if (moved == 0f || open.isEmpty()) return start
+        val down = moved > 0
+        val strip = bottom - (bottom - open.values.max()) * CLOSE_SHARE
+        val long = strip - (positions[SheetStop.Collapsed] ?: from)
+        if (down && (released > strip || (finger > strip && moved >= long))) return SheetStop.Hidden
+        val along = if (down) velocity else -velocity
+        if (along <= -swipePx || (abs(moved) < stepPx && along < swipePx)) return start
+        val nearest = open.minBy { abs(it.value - released) }
+        val next = if (down) {
+            open.filterValues { it > from }.minByOrNull { it.value } ?: return SheetStop.Hidden
+        } else {
+            open.filterValues { it < from }.maxByOrNull { it.value } ?: return start
+        }
+        return if ((nearest.value > next.value) == down) nearest.key else next.key
+    }
 
     /**
      * The rule of Material's own bottom sheet: the next stop past where the
