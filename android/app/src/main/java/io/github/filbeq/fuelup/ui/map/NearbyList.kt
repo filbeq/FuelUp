@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -91,7 +92,9 @@ class AreaListInfo(val place: String?, val tooLarge: Boolean, val fromCentre: Bo
  *
  * Heights are reported through [onMeasured] for the sheet: the header alone
  * (the minimised sheet: title, order, radius) and header + first [PEEK_ROWS]
- * rows (the collapsed sheet). When [minimised], tapping the title calls [onExpand].
+ * rows (the collapsed sheet). [onLaidOut] follows with [listId] once these are
+ * the heights of this very list: after a change they are the previous list's
+ * for a frame (issue #26). When [minimised], tapping the title calls [onExpand].
  * Without [showRows] only the header is drawn (the minimised side panel; the
  * bottom sheet hides the rows by its height instead). [closeButton] is the
  * side panel's, placed at the end of the title row.
@@ -109,6 +112,8 @@ fun NearbyList(
     onSortChange: (NearbySort) -> Unit,
     onStationClick: (NearbyStation) -> Unit,
     onMeasured: (headerPx: Int, collapsedPx: Int) -> Unit,
+    listId: Any,
+    onLaidOut: (listId: Any) -> Unit,
     modifier: Modifier = Modifier,
     showRows: Boolean = true,
     closeButton: (@Composable () -> Unit)? = null,
@@ -121,9 +126,17 @@ fun NearbyList(
     var headerPx by remember { mutableIntStateOf(0) }
     val rowPx = remember { mutableStateListOf(0, 0) }
     val currentOnMeasured by rememberUpdatedState(onMeasured)
-    LaunchedEffect(headerPx, rowPx.toList(), stations.size) {
-        val rows = (0 until minOf(PEEK_ROWS, stations.size)).sumOf { rowPx[it] }
-        if (headerPx > 0) currentOnMeasured(headerPx, headerPx + rows)
+    val currentOnLaidOut by rememberUpdatedState(onLaidOut)
+    LaunchedEffect(headerPx, rowPx.toList(), stations.size, listId) {
+        val report = {
+            val rows = (0 until minOf(PEEK_ROWS, stations.size)).sumOf { rowPx[it] }
+            if (headerPx > 0) currentOnMeasured(headerPx, headerPx + rows)
+        }
+        report()
+        // The next frame: this list has been laid out, the heights are its own.
+        withFrameNanos { }
+        report()
+        if (headerPx > 0) currentOnLaidOut(listId)
     }
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).onSizeChanged { headerPx = it.height }) {

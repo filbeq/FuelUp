@@ -225,6 +225,8 @@ fun MapScreen(
     // A municipality from the search, waiting for the camera to frame it.
     var pendingTown by remember { mutableStateOf<Municipality?>(null) }
 
+    // At start-up the prices saved on the phone are still being read (~1 s).
+    val readingCache = state.snapshot == null && state.status == DataStatus.ReadingCache
     // The sheet shows the selected station, else the "near me" or area list; with none, it hides.
     val sheetWanted = selectedStationId != null || nearMe.open || areaOpen
     // Which one it shows, kept while it slides away (else closing "near
@@ -285,6 +287,7 @@ fun MapScreen(
         snapshotFlow { sheetState.currentValue }.collect { value ->
             if (value == SheetValue.Hidden && previous != SheetValue.Hidden) {
                 currentOnDismiss()
+                autoCamera.dropWaitingCircle()
                 currentOnCloseNearMe()
                 areaOpen = false
                 areaMoved = false
@@ -362,6 +365,7 @@ fun MapScreen(
                 areaOpen = false
                 areaMoved = false
             } else {
+                autoCamera.dropWaitingCircle()
                 onCloseNearMe()
             }
             nearbyMinimised = false
@@ -510,8 +514,12 @@ fun MapScreen(
         }
     }
 
-    // A new position or radius: fit the search circle between the top controls and the sheet
-    // (or beside the side panel).
+    // The list now to be shown, and the last one laid out: until they are the same,
+    // the measured heights belong to an earlier list (issue #26).
+    val nearbyId = remember(nearby, nearMe.radiusKm, nearMe.fixCount) { Any() }
+    var laidOutId by remember { mutableStateOf<Any?>(null) }
+
+    // A new position or radius: fit the search circle in the free part of the map.
     var cameraCommand by remember { mutableStateOf<CameraCommand?>(null) }
     val radiusKm = nearMe.radiusKm
     // Opened by the app at launch: just the list's header, the map in view.
@@ -525,11 +533,17 @@ fun MapScreen(
     var bearing by remember { mutableFloatStateOf(0f) }
     var tilt by remember { mutableFloatStateOf(0f) }
     val mapTurned by remember { derivedStateOf { minOf(bearing, 360f - bearing) > TURNED_DEGREES || tilt > TURNED_DEGREES } }
-    LaunchedEffect(nearMe.fixCount, radiusKm, nearbyCollapsedPx > 0, wide) {
+    val space = circleSpace(readingCache, hasPrices = state.snapshot != null, wide = wide, listMeasured = laidOutId === nearbyId)
+    // Turning to the search while the circle waits: it isn't framed later either.
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) autoCamera.dropWaitingCircle()
+    }
+    LaunchedEffect(nearMe.fixCount, radiusKm, space, wide) {
         val position = nearMe.position ?: return@LaunchedEffect
         if (!nearMe.open || areaOpen) return@LaunchedEffect
-        // Before the list is on screen (no data yet) its height is an estimate; the side panel's width is known at once.
-        when (autoCamera.circleMove(nearMe.fixCount, radiusKm, measured = wide || nearbyCollapsedPx > 0)) {
+        // The top controls may have changed too (the first-run card goes when the prices come): measured by the next frame.
+        withFrameNanos { }
+        when (autoCamera.circleMove(nearMe.fixCount, radiusKm, space)) {
             CircleMove.NONE -> return@LaunchedEffect
             CircleMove.LEAVE -> {
                 // The map isn't on the listed circle: offer the stations in view.
@@ -538,6 +552,11 @@ fun MapScreen(
             }
             CircleMove.FIT -> Unit
         }
+        val sheetPx = when {
+            wide -> 0
+            space == CircleSpace.ESTIMATE -> (mapHeightPx * SHEET_SHARE).roundToInt()
+            else -> handleHeightPx + (if (nearbyMinimised) nearbyHeaderPx else nearbyCollapsedPx) + navBarPx
+        }
         cameraCommand = CameraCommand(
             id = (cameraCommand?.id ?: 0) + 1,
             move = CameraMove.FitCircle(
@@ -545,12 +564,7 @@ fun MapScreen(
                 position.lon,
                 radiusKm.toDouble(),
                 topPx = topControlsPx,
-                bottomPx = when {
-                    wide -> 0
-                    nearbyMinimised && nearbyHeaderPx > 0 -> handleHeightPx + nearbyHeaderPx + navBarPx
-                    nearbyCollapsedPx > 0 -> handleHeightPx + nearbyCollapsedPx + navBarPx
-                    else -> (mapHeightPx * SHEET_SHARE).roundToInt()
-                },
+                bottomPx = sheetPx,
                 leftPx = panelCoverPx,
             ),
         )
@@ -651,6 +665,7 @@ fun MapScreen(
     // The area list for [area] (from a municipality search when [town] is given):
     // replaces "near me", first rows in view.
     val showArea = { area: MapArea, town: Municipality? ->
+        autoCamera.dropWaitingCircle()
         if (nearMe.open) onCloseNearMe()
         missingSpot = null
         listedAreaCorners = area.toArray()
@@ -787,6 +802,8 @@ fun MapScreen(
                     nearbyHeaderPx = headerPx
                     nearbyCollapsedPx = collapsedPx
                 },
+                listId = if (area) AREA_LIST_ID else nearbyId,
+                onLaidOut = { laidOutId = it },
                 // The minimised side panel is just the header (the sheet hides the rows by its height).
                 showRows = !(wide && nearbyMinimised),
                 closeButton = closeButton,
@@ -1083,3 +1100,6 @@ private fun mapLabels(): MapLabels {
     val (prefix, suffix) = template.split("%1\$s", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
     return MapLabels(localeTag = locale.toLanguageTag(), clusterPricePrefix = prefix, clusterPriceSuffix = suffix)
 }
+
+/** The area list, for [NearbyList]'s heights: never the "near me" list. */
+private val AREA_LIST_ID = Any()
