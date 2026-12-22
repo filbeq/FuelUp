@@ -1,9 +1,13 @@
 package io.github.filbeq.fuelup.ui.tutorial
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -31,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -66,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import io.github.filbeq.fuelup.R
 import io.github.filbeq.fuelup.data.FuelChoice
 import io.github.filbeq.fuelup.data.PriceClass
@@ -94,7 +103,9 @@ import kotlinx.coroutines.launch
  * they follow the theme, the map style and the language. Only the fuel panel
  * on page 2 works ([onChoiceChange]: the choice is saved as if made on the
  * map); everything else is [ShowOnly]. The prices download underneath; nothing
- * here shows it. Skip or "Start now" calls [onDone]. Back goes to the previous
+ * here shows it. Skip or "Start now" calls [onDone] with false; "Use my
+ * location" on the last page asks for the location permission (only then) and
+ * calls it with true if granted, false if not. Back goes to the previous
  * page; on the first one it isn't handled, so it leaves the app (the tutorial
  * then shows again next time).
  *
@@ -106,9 +117,19 @@ fun TutorialScreen(
     choice: FuelChoice,
     onChoiceChange: (FuelChoice) -> Unit,
     mapColors: SketchColors,
-    onDone: () -> Unit,
+    onDone: (nearMe: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // As the my-location button: approximate and precise together, the user picks.
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // Refused: the app simply starts, without near me or a message (the user said no).
+        onDone(result.values.any { it })
+    }
+    val useLocation = {
+        val granted = LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        if (granted) onDone(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
+    }
     // Saved: the same page after a rotation or a process restart.
     val pagerState = rememberPagerState { PAGE_COUNT }
     val scope = rememberCoroutineScope()
@@ -123,11 +144,11 @@ fun TutorialScreen(
             // The same height on every page, so the pages don't move when Skip goes.
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
                 if (!last) {
-                    TextButton(onClick = onDone) { Text(stringResource(R.string.tutorial_skip)) }
+                    TextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.tutorial_skip)) }
                 }
             }
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
-                TutorialPage(index, choice, onChoiceChange, mapColors, onDone)
+                TutorialPage(index, choice, onChoiceChange, mapColors, onStart = { onDone(false) }, onUseLocation = useLocation)
             }
             // Back, dots, Next. The two sides share the spare width equally, so the
             // dots stay centred whichever buttons show.
@@ -158,6 +179,8 @@ fun TutorialScreen(
 }
 
 private const val PAGE_COUNT = 6
+
+private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
 /**
  * Holds a phone in portrait while the tutorial is open: its pages are laid out
@@ -214,7 +237,14 @@ private fun PageDots(page: Int, modifier: Modifier = Modifier) {
  * doesn't fit (large font, landscape).
  */
 @Composable
-private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelChoice) -> Unit, mapColors: SketchColors, onDone: () -> Unit) {
+private fun TutorialPage(
+    page: Int,
+    choice: FuelChoice,
+    onChoiceChange: (FuelChoice) -> Unit,
+    mapColors: SketchColors,
+    onStart: () -> Unit,
+    onUseLocation: () -> Unit,
+) {
     val (title, line) = when (page) {
         0 -> R.string.tutorial_welcome_title to R.string.tutorial_welcome_line
         1 -> R.string.tutorial_fuel_title to R.string.tutorial_fuel_line
@@ -241,7 +271,7 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelCho
             title,
             line,
             centred = !twoColumns,
-            startButton = if (page == PAGE_COUNT - 1) onDone else null,
+            buttons = if (page == PAGE_COUNT - 1) StartButtons(onStart, onUseLocation) else null,
             // TalkBack reads the title and line before the illustration above them
             // (page 2's fuel panel), so the page says what it is first.
             // One group: traversalIndex moves only a group, not its children one by one.
@@ -290,7 +320,7 @@ private val MAX_ILLUSTRATION_HEIGHT = 460.dp
 private val TEXT_HEIGHT = 160.dp
 
 @Composable
-private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Boolean, startButton: (() -> Unit)?, modifier: Modifier) {
+private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Boolean, buttons: StartButtons?, modifier: Modifier) {
     val align = if (centred) TextAlign.Center else TextAlign.Start
     Column(
         modifier,
@@ -311,13 +341,22 @@ private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Bool
                 textAlign = align,
             )
         }
-        if (startButton != null) {
-            Button(onClick = startButton, modifier = Modifier.padding(top = 12.dp)) {
-                Text(stringResource(R.string.tutorial_start))
+        if (buttons != null) {
+            // One width, the wider label's, so the two read as a pair.
+            Column(Modifier.padding(top = 12.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = buttons.onStart, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.tutorial_start), textAlign = TextAlign.Center)
+                }
+                OutlinedButton(onClick = buttons.onUseLocation, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.tutorial_use_location), textAlign = TextAlign.Center)
+                }
             }
         }
     }
 }
+
+/** The last page's two ways out. */
+private class StartButtons(val onStart: () -> Unit, val onUseLocation: () -> Unit)
 
 /** A floating card like the fuel panel or the station sheet, on the drawn map. */
 @Composable

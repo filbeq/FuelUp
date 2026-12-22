@@ -218,6 +218,7 @@
     <string name="tutorial_skip">Salta</string>
     <string name="tutorial_next">Avanti</string>
     <string name="tutorial_start">Inizia ora</string>
+    <string name="tutorial_use_location">Usa la mia posizione</string>
     <string name="tutorial_page">Pagina %1$d di %2$d</string>
     <string name="tutorial_welcome_title">Benvenuto in FuelUp</string>
     <string name="tutorial_welcome_line">I prezzi dei carburanti, sulla mappa.</string>

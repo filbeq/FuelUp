@@ -232,6 +232,7 @@
     <string name="tutorial_skip">Skip</string>
     <string name="tutorial_next">Next</string>
     <string name="tutorial_start">Start now</string>
+    <string name="tutorial_use_location">Use my location</string>
     <string name="tutorial_page">Page %1$d of %2$d</string>
     <string name="tutorial_welcome_title">Welcome to FuelUp</string>
     <string name="tutorial_welcome_line">Fuel prices, on the map.</string>

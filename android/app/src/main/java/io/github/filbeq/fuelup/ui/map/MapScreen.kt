@@ -162,6 +162,12 @@ fun MapScreen(
     onToggleFavorite: (Int) -> Unit,
     onRemoveFavorite: (Int) -> Unit,
     onReplaceFavorite: (FavoriteStation, Int) -> Unit,
+    /**
+     * Raised by one for each "use my location" from outside the map (the
+     * tutorial, permission already granted): opens near me exactly as the
+     * my-location button does. A counter, so a rotation doesn't repeat it.
+     */
+    nearMeRequest: Int = 0,
 ) {
     val provider = CurrentMapProvider
     val scope = rememberCoroutineScope()
@@ -315,6 +321,24 @@ fun MapScreen(
     // The last known spot of a favourite missing from the data, shown from the
     // search as a hollow dot (like a station without a marker); null = none.
     var missingSpot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    // The my-location button: near me open with a fresh position, the circle framed (#17 rules).
+    val openNearMe = {
+        nearbyMinimised = false
+        missingSpot = null
+        areaOpen = false
+        areaMoved = false
+        onOpenNearMe()
+        requestLocation()
+    }
+    // The same from the tutorial; the requests already handled are saved, so a
+    // rotation or a restored process doesn't run one again.
+    var nearMeHandled by rememberSaveable { mutableIntStateOf(nearMeRequest) }
+    LaunchedEffect(nearMeRequest) {
+        if (nearMeRequest > nearMeHandled) {
+            nearMeHandled = nearMeRequest
+            openNearMe()
+        }
+    }
     val selectStation = { id: Int ->
         missingSpot = null
         onStationClick(id)
@@ -899,14 +923,7 @@ fun MapScreen(
             // The my-location button's place: above the sheet, or clear of a side navigation bar.
             val fabPlace = if (wide) Modifier.offset { IntOffset(-safeRightPx, 0) } else aboveSheet
             FloatingActionButton(
-                onClick = {
-                    nearbyMinimised = false
-                    missingSpot = null
-                    areaOpen = false
-                    areaMoved = false
-                    onOpenNearMe()
-                    requestLocation()
-                },
+                onClick = openNearMe,
                 // Above the credits line, at the right edge.
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

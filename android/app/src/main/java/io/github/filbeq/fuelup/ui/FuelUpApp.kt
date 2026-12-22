@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,6 +86,8 @@ fun FuelUpApp(
     }
     // The first-run tutorial (issue #19), over everything while the prices download.
     var tutorialOpen by rememberSaveable { mutableStateOf(tutorialViewModel.showAtStart) }
+    // Each "use my location" from the tutorial, for the map to act on once.
+    var nearMeRequest by rememberSaveable { mutableIntStateOf(0) }
     // Another screen is on top: the map gives up Back and accessibility.
     val mapCovered = backStack.last() != MapRoute || tutorialOpen
 
@@ -115,6 +118,7 @@ fun FuelUpApp(
             onToggleFavorite = mapViewModel::toggleFavorite,
             onRemoveFavorite = mapViewModel::removeFavorite,
             onReplaceFavorite = mapViewModel::replaceFavorite,
+            nearMeRequest = nearMeRequest,
         )
         NavDisplay(
             backStack = backStack,
@@ -153,9 +157,11 @@ fun FuelUpApp(
                 // Saved and used as if chosen on the map.
                 onChoiceChange = mapViewModel::setChoice,
                 mapColors = CurrentMapProvider.sketchColors(settings.mapStyle, darkTheme = isSystemInDarkTheme()),
-                onDone = {
+                onDone = { nearMe ->
                     tutorialViewModel.finish()
                     tutorialOpen = false
+                    // Location granted on its last page: the map opens near me, as with its button.
+                    if (nearMe) nearMeRequest++
                 },
             )
         }
