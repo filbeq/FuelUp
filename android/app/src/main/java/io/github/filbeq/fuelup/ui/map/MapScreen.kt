@@ -30,18 +30,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SearchBarValue
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +60,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -116,7 +110,6 @@ import io.github.filbeq.fuelup.ui.theme.LocationColorDark
 import io.github.filbeq.fuelup.ui.theme.LocationColorLight
 import io.github.filbeq.fuelup.ui.theme.LocationHaloDark
 import io.github.filbeq.fuelup.ui.theme.LocationHaloLight
-import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -254,55 +247,49 @@ fun MapScreen(
 
     // Only the narrow layout has a sheet. It starts as saved here (hidden,
     // collapsed or expanded), whichever layout was on screen before a rotation.
-    // Not the sheet's own saved state: it would outlive a stay in the side panel
-    // and bring back how the sheet was before it.
     val sheetState = if (wide) {
         null
     } else {
         remember {
-            SheetState(
-                skipPartiallyExpanded = false,
-                // Material's defaults for a standard bottom sheet.
-                positionalThreshold = { with(density) { 56.dp.toPx() } },
-                velocityThreshold = { with(density) { 125.dp.toPx() } },
-                initialValue = when {
-                    !sheetWanted -> SheetValue.Hidden
-                    sheetExpanded -> SheetValue.Expanded
-                    else -> SheetValue.PartiallyExpanded
+            MapSheetState(
+                when {
+                    !sheetWanted -> SheetStop.Hidden
+                    sheetExpanded -> SheetStop.Expanded
+                    else -> SheetStop.Collapsed
                 },
-                skipHiddenState = false,
             )
         }
     }
-    LaunchedEffect(sheetWanted, sheetState) {
+    // The selection too: a station tapped while the user's drag closes the sheet opens it again.
+    LaunchedEffect(sheetWanted, selectedStationId, sheetState) {
         if (!sheetWanted) sheetExpanded = false
         if (sheetState == null) return@LaunchedEffect
         if (sheetWanted) {
-            if (sheetState.currentValue == SheetValue.Hidden) sheetState.partialExpand()
-        } else if (sheetState.currentValue != SheetValue.Hidden) {
-            sheetState.hide()
+            if (sheetState.target == SheetStop.Hidden) sheetState.moveTo(SheetStop.Collapsed)
+        } else if (sheetState.target != SheetStop.Hidden) {
+            sheetState.moveTo(SheetStop.Hidden)
         }
     }
-    // Swiping the sheet away deselects the station and closes "near me".
     LaunchedEffect(sheetState) {
         if (sheetState == null) return@LaunchedEffect
-        var previous = sheetState.currentValue
-        snapshotFlow { sheetState.currentValue }.collect { value ->
-            if (value == SheetValue.Hidden && previous != SheetValue.Hidden) {
-                currentOnDismiss()
-                autoCamera.dropWaitingCircle()
-                currentOnCloseNearMe()
-                areaOpen = false
-                areaMoved = false
-                nearbyMinimised = false
-            }
+        var previous = sheetState.settled
+        snapshotFlow { sheetState.settled }.collect { value ->
             // Dragged all the way up: the list is back in full.
-            if (value == SheetValue.Expanded) nearbyMinimised = false
+            if (value == SheetStop.Expanded) nearbyMinimised = false
             // Back to the collapsed sheet: show the first rows again.
-            if (value == SheetValue.PartiallyExpanded && previous == SheetValue.Expanded) nearbyListState.scrollToItem(0)
-            sheetExpanded = value == SheetValue.Expanded
+            if (value == SheetStop.Collapsed && previous == SheetStop.Expanded) nearbyListState.scrollToItem(0)
+            sheetExpanded = value == SheetStop.Expanded
             previous = value
         }
+    }
+    // Dragging the sheet away deselects the station and closes "near me".
+    val onSheetClosed = {
+        currentOnDismiss()
+        autoCamera.dropWaitingCircle()
+        currentOnCloseNearMe()
+        areaOpen = false
+        areaMoved = false
+        nearbyMinimised = false
     }
     // Side panel: scrolling its contents counts as expanding the sheet;
     // a minimised list as a collapsed one.
@@ -335,9 +322,11 @@ fun MapScreen(
         areaMoved = false
         onOpenNearMe()
         requestLocation()
-        // A sheet left expanded: the list opens collapsed, with its circle in view.
+        // A sheet left expanded (or on its way out): the list opens collapsed, with its circle in view.
         sheetExpanded = false
-        if (sheetState?.currentValue == SheetValue.Expanded) scope.launch { sheetState.partialExpand() }
+        if (sheetState != null && sheetState.target != sheetState.settled || sheetState?.settled == SheetStop.Expanded) {
+            scope.launch { sheetState.moveTo(SheetStop.Collapsed) }
+        }
     }
     // The same from the tutorial; the requests already handled are saved, so a
     // rotation or a restored process doesn't run one again.
@@ -376,12 +365,12 @@ fun MapScreen(
     // Back: expanded → collapsed → closed; a station opened from "near me" goes back to it.
     BackHandler(enabled = sheetWanted && !covered) {
         scope.launch {
-            if (sheetState != null && sheetState.currentValue == SheetValue.Expanded) sheetState.partialExpand() else closePanel()
+            if (sheetState?.settled == SheetStop.Expanded) sheetState.moveTo(SheetStop.Collapsed) else closePanel()
         }
     }
     // Minimising also lowers an expanded sheet.
     LaunchedEffect(nearbyMinimised, sheetState) {
-        if (nearbyMinimised && sheetState?.currentValue == SheetValue.Expanded) sheetState.partialExpand()
+        if (nearbyMinimised && sheetState?.settled == SheetStop.Expanded) sheetState.moveTo(SheetStop.Collapsed)
     }
     // An empty spot on the map: leave the station (back to what was there before),
     // else lower the "near me" list.
@@ -394,7 +383,7 @@ fun MapScreen(
     }
 
     // Collapsed height = drag handle + header (+ gesture/navigation bar), measured.
-    var handleHeightPx by remember { mutableIntStateOf(0) }
+    val handleHeightPx = sheetState?.handlePx ?: 0
     var headerHeightPx by remember { mutableIntStateOf(0) }
     // The "near me" list's header (the minimised sheet) and its collapsed height (header + first rows).
     var nearbyHeaderPx by remember { mutableIntStateOf(0) }
@@ -405,7 +394,7 @@ fun MapScreen(
         nearbyMinimised -> nearbyHeaderPx
         else -> nearbyCollapsedPx
     }
-    val peekHeight = with(density) { (handleHeightPx + contentPeekPx + navBarPx).toDp() }
+    val collapsedPx = handleHeightPx + contentPeekPx + navBarPx
 
     // The fuel choice panel (fuel, self/served, legend); kept open across rotation.
     var fuelPanelOpen by rememberSaveable { mutableStateOf(false) }
@@ -437,10 +426,9 @@ fun MapScreen(
             searchResults = query to results
         }
     }
-    // Where the sheet's top edge is, so the map credits can stay above it.
-    var sheetTopPx by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-    var mapBottomPx by remember { mutableFloatStateOf(0f) }
     var mapHeightPx by remember { mutableIntStateOf(0) }
+    // How much of the map the sheet covers right now; changes on every frame of a move.
+    val sheetCoverPx = { (mapHeightPx - (sheetState?.top ?: Float.NaN)).let { if (it.isNaN()) 0f else it.coerceAtLeast(0f) } }
     // Where the side panel ends (window x, 0 when closed) and the map starts.
     var panelRightPx by remember { mutableFloatStateOf(0f) }
     var mapLeftPx by remember { mutableFloatStateOf(0f) }
@@ -598,10 +586,10 @@ fun MapScreen(
         val sheet = sheetState ?: return
         // The selection reaches the sheet's own effect a frame or two later.
         repeat(2) { withFrameNanos { } }
-        withTimeoutOrNull(SHEET_SETTLE_TIMEOUT_MS) { snapshotFlow { sheet.currentValue == sheet.targetValue }.first { it } }
+        withTimeoutOrNull(SHEET_SETTLE_TIMEOUT_MS) { snapshotFlow { sheet.settled == sheet.target && !sheet.animating }.first { it } }
         withFrameNanos { }
     }
-    val freeBottomPx = { if (wide) 0 else (mapBottomPx - sheetTopPx).coerceAtLeast(0f).roundToInt() }
+    val freeBottomPx = { sheetCoverPx().roundToInt() }
     // What a collapsed list covers at the bottom of the map (measured, else estimated):
     // the area list lists the map above it, so its first rows never hide a listed station.
     val listBottomPx = {
@@ -667,7 +655,7 @@ fun MapScreen(
         val request = autoCamera.ask()
         scope.launch {
             // From the expanded sheet: show the station collapsed (its chosen-fuel price).
-            if (sheetState?.currentValue == SheetValue.Expanded) sheetState.partialExpand()
+            if (sheetState?.settled == SheetStop.Expanded) sheetState.moveTo(SheetStop.Collapsed)
             awaitSheetSettled()
             if (!autoCamera.stillWanted(request)) return@launch
             moveCamera(CameraMove.Show(lat, lon, minZoom = STATION_ZOOM, topPx = topControlsPx, bottomPx = freeBottomPx(), leftPx = panelCoverPx))
@@ -857,7 +845,6 @@ fun MapScreen(
                 .fillMaxSize()
                 .onGloballyPositioned {
                     val bounds = it.boundsInWindow()
-                    mapBottomPx = bounds.bottom
                     mapLeftPx = bounds.left
                     mapHeightPx = it.size.height
                 },
@@ -953,7 +940,7 @@ fun MapScreen(
             )
             // Lift the credits and the button above the sheet so they're never covered;
             // move the credits beside the side panel.
-            val aboveSheet = Modifier.offset { IntOffset(0, -liftPx(mapBottomPx - sheetTopPx)) }
+            val aboveSheet = Modifier.offset { IntOffset(0, -liftPx(sheetCoverPx())) }
             val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), 0) }
             MapAttributionBar(
                 onClick = onOpenAbout,
@@ -1016,36 +1003,20 @@ fun MapScreen(
 
     // Behind another screen: hidden from TalkBack, which would otherwise read the map too.
     val screenModifier = if (covered) Modifier.clearAndSetSemantics { } else Modifier
-    if (sheetState == null) {
-        // Side panel layout: nothing but the map and what floats over it.
-        Box(screenModifier) {
-            mapArea()
-        }
-    } else {
-        BottomSheetScaffold(
-            modifier = screenModifier,
-            scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState),
-            sheetPeekHeight = peekHeight,
-            // A shadow like the side panel's, so the sheet floats like the other controls.
-            sheetShadowElevation = 3.dp,
-            sheetContainerColor = floatingSurfaceColor(),
-            sheetDragHandle = {
-                Box(Modifier.onSizeChanged { handleHeightPx = it.height }) { BottomSheetDefaults.DragHandle() }
-            },
-            sheetContent = {
+    Box(screenModifier) {
+        mapArea()
+        if (sheetState != null) {
+            MapSheet(sheetState, collapsedPx = collapsedPx, onClosed = onSheetClosed) {
                 // Fully expanded, the sheet stops just below the status bar (the map runs under it).
                 val sheetMaxPx = mapHeightPx - WindowInsets.statusBars.getTop(density) - handleHeightPx - with(density) { 8.dp.roundToPx() }
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (sheetMaxPx > 0) Modifier.heightIn(max = with(density) { sheetMaxPx.toDp() }) else Modifier)
-                        .onGloballyPositioned { sheetTopPx = it.positionInWindow().y - handleHeightPx },
+                        .then(if (sheetMaxPx > 0) Modifier.heightIn(max = with(density) { sheetMaxPx.toDp() }) else Modifier),
                 ) {
                     panelContent(null)
                 }
-            },
-        ) {
-            mapArea()
+            }
         }
     }
 }

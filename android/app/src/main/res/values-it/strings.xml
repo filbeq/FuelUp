@@ -232,4 +232,8 @@
     <string name="tutorial_favorites_title">Cerca e salva i preferiti</string>
     <string name="tutorial_ready_title">Pronto?</string>
     <string name="tutorial_example">Esempio</string>
+    <!-- The bar at the top of the sheet over the map, and what TalkBack can do with it (plus action_close). -->
+    <string name="sheet_handle">Maniglia del pannello</string>
+    <string name="action_sheet_expand">Espandi</string>
+    <string name="action_sheet_collapse">Riduci</string>
 </resources>

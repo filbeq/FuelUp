@@ -248,4 +248,8 @@
     <!-- Over the invented station of the favourites page, so it isn't taken for a real one; its name is an Italian street name in every language -->
     <string name="tutorial_example">Example</string>
     <string name="tutorial_example_station" translatable="false">Via Roma</string>
+    <!-- The bar at the top of the sheet over the map, and what TalkBack can do with it (plus action_close). -->
+    <string name="sheet_handle">Drag handle</string>
+    <string name="action_sheet_expand">Expand</string>
+    <string name="action_sheet_collapse">Collapse</string>
 </resources>
