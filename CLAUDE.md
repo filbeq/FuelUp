@@ -242,7 +242,8 @@ diesel only as HVO or another non-standard product were hidden.
   controls and side panel use `safeDrawing` (status bar, cutout, side
   navigation bar); the expanded sheet stops 8 dp below the status bar; a tall
   sheet covers the credits and location button instead of lifting them into
-  the controls. Camera moves take `topControlsPx` (status bar included);
+  the controls; with nothing open they and the compass clear a bottom
+  navigation bar (lift = max of sheet and bar). Camera moves take `topControlsPx` (status bar included);
   `Reveal` also moves a tapped station down out from under the controls.
   A plain `Box` replaced the wide layout's `Scaffold`: Material text colour
   must then be set explicitly on translucent surfaces (`contentColor`).

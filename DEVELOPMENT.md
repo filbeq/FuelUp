@@ -1442,7 +1442,12 @@ bar. Settings and About keep their own top bar with Back.
 - **Insets:** controls and side panel keep clear of the status bar, the camera
   cutout and a side navigation bar. The fully expanded sheet stops just below
   the status bar; a tall sheet covers the credits and the my-location button
-  rather than pushing them up into the controls.
+  rather than pushing them up into the controls. With nothing open, the
+  credits, the my-location button and the compass stay above a navigation bar
+  at the bottom (gesture bar or three buttons); a rising sheet starts to move
+  them only when it reaches them, so nothing jumps. The near-me circle is
+  framed without counting that lift (only wide windows with a gesture bar have
+  both): on a 640 × 360 dp screen it stays 13 dp from the button instead of 16.
 - **Camera:** the "near me" circle and a station picked from the list are
   framed below the controls; a tapped station under the panel's place or the
   controls is panned just enough to come out.

@@ -958,15 +958,17 @@ fun MapScreen(
                     ),
             )
             // Lift the credits and the button above the sheet so they're never covered;
-            // move the credits beside the side panel.
-            val aboveSheet = Modifier.offset { IntOffset(0, -liftPx(sheetCoverPx())) }
-            val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), 0) }
+            // move the credits beside the side panel. At least above the system's
+            // navigation bar: an open sheet covers more than that, so they start to
+            // move only when a rising sheet reaches them.
+            val aboveSheet = Modifier.offset { IntOffset(0, -maxOf(liftPx(sheetCoverPx()), navBarPx)) }
+            val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), -navBarPx) }
             MapAttributionBar(
                 onClick = onOpenAbout,
                 modifier = Modifier.align(Alignment.BottomStart).then(if (wide) besidePanel else aboveSheet),
             )
-            // The my-location button's place: above the sheet, or clear of a side navigation bar.
-            val fabPlace = if (wide) Modifier.offset { IntOffset(-safeRightPx, 0) } else aboveSheet
+            // The my-location button's place: above the sheet, or clear of the navigation bar (at the side or the bottom).
+            val fabPlace = if (wide) Modifier.offset { IntOffset(-safeRightPx, -navBarPx) } else aboveSheet
             FloatingActionButton(
                 onClick = openNearMe,
                 // Above the credits line, at the right edge.
@@ -997,7 +999,7 @@ fun MapScreen(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .then(if (wide) Modifier.offset { IntOffset(panelShownPx / 2, 0) } else aboveSheet)
+                    .then(if (wide) Modifier.offset { IntOffset(panelShownPx / 2, -navBarPx) } else aboveSheet)
                     .padding(bottom = FAB_BOTTOM + (FAB_SIZE - SEARCH_AREA_BUTTON_HEIGHT) / 2),
             ) {
                 SearchAreaButton(onClick = { areaNow()?.let { showArea(it, null) } })
