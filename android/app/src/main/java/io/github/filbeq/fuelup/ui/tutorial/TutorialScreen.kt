@@ -108,6 +108,12 @@ import kotlinx.coroutines.launch
  * page; on the first one it isn't handled, so it leaves the app (the tutorial
  * then shows again next time).
  *
+ * [replay]: opened again from Settings (issue #25), as a screen of the back
+ * stack, so Back on the first page returns there. The last page's text button
+ * is then "Close" (it starts nothing), and "Show stations near me" calls
+ * [onDone] with true without asking for the permission: the map does, as with
+ * its my-location button, and explains a refusal.
+ *
  * [choice] is the saved fuel choice; [mapColors] are the colours of the map
  * style the app will show, [mapDark] whether it is a dark one.
  */
@@ -119,6 +125,7 @@ fun TutorialScreen(
     mapDark: Boolean,
     onDone: (nearMe: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    replay: Boolean = false,
 ) {
     // As the my-location button: approximate and precise together, the user picks.
     val context = LocalContext.current
@@ -128,7 +135,7 @@ fun TutorialScreen(
     }
     val useLocation = {
         val granted = LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        if (granted) onDone(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
+        if (replay || granted) onDone(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
     }
     // Saved: the same page after a rotation or a process restart.
     val pagerState = rememberPagerState { PAGE_COUNT }
@@ -147,7 +154,16 @@ fun TutorialScreen(
                 }
             }
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
-                TutorialPage(index, choice, onChoiceChange, mapColors, mapDark, onStart = { onDone(false) }, onUseLocation = useLocation)
+                TutorialPage(
+                    index,
+                    choice,
+                    onChoiceChange,
+                    mapColors,
+                    mapDark,
+                    closeLabel = if (replay) R.string.action_close else R.string.tutorial_start_without_location,
+                    onClose = { onDone(false) },
+                    onUseLocation = useLocation,
+                )
             }
             // Back, dots, Next. The two sides share the spare width equally, so the
             // dots stay centred whichever buttons show.
@@ -165,7 +181,7 @@ fun TutorialScreen(
                 }
                 PageDots(page, Modifier.padding(horizontal = 8.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    // On the last page "Start now" is in the page itself.
+                    // On the last page the ways out are in the page itself.
                     if (!last) {
                         Button(onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } }) {
                             Text(stringResource(R.string.tutorial_next))
@@ -219,7 +235,8 @@ private fun TutorialPage(
     onChoiceChange: (FuelChoice) -> Unit,
     mapColors: SketchColors,
     mapDark: Boolean,
-    onStart: () -> Unit,
+    @StringRes closeLabel: Int,
+    onClose: () -> Unit,
     onUseLocation: () -> Unit,
 ) {
     val (title, line) = when (page) {
@@ -248,7 +265,7 @@ private fun TutorialPage(
             title,
             line,
             centred = !twoColumns,
-            buttons = if (page == PAGE_COUNT - 1) StartButtons(onStart, onUseLocation) else null,
+            buttons = if (page == PAGE_COUNT - 1) LastPageButtons(closeLabel, onClose, onUseLocation) else null,
             // TalkBack reads the title and line before the illustration above them
             // (page 2's fuel panel), so the page says what it is first.
             // One group: traversalIndex moves only a group, not its children one by one.
@@ -297,7 +314,7 @@ private val MAX_ILLUSTRATION_HEIGHT = 460.dp
 private val TEXT_HEIGHT = 160.dp
 
 @Composable
-private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Boolean, buttons: StartButtons?, modifier: Modifier) {
+private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Boolean, buttons: LastPageButtons?, modifier: Modifier) {
     val align = if (centred) TextAlign.Center else TextAlign.Start
     Column(
         modifier,
@@ -328,8 +345,8 @@ private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Bool
                 Button(onClick = buttons.onUseLocation) {
                     Text(stringResource(R.string.tutorial_near_me), textAlign = TextAlign.Center)
                 }
-                TextButton(onClick = buttons.onStart) {
-                    Text(stringResource(R.string.tutorial_start_without_location), textAlign = TextAlign.Center)
+                TextButton(onClick = buttons.onClose) {
+                    Text(stringResource(buttons.closeLabel), textAlign = TextAlign.Center)
                 }
             }
         }
@@ -337,7 +354,7 @@ private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Bool
 }
 
 /** The last page's two ways out. */
-private class StartButtons(val onStart: () -> Unit, val onUseLocation: () -> Unit)
+private class LastPageButtons(@param:StringRes val closeLabel: Int, val onClose: () -> Unit, val onUseLocation: () -> Unit)
 
 /** A floating card like the fuel panel or the station sheet, on the drawn map. */
 @Composable

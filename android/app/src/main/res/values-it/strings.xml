@@ -139,6 +139,7 @@
     <string name="settings_language">Lingua</string>
     <string name="settings_data">Dati</string>
     <string name="settings_update_now">Aggiorna i dati ora</string>
+    <string name="settings_replay_tutorial">Rivedi il tutorial</string>
     <string name="settings_last_checked">Ultimo controllo: %1$s</string>
     <string name="settings_never_checked">Non ancora controllati</string>
     <string name="settings_updating">Controllo dei nuovi prezzi…</string>

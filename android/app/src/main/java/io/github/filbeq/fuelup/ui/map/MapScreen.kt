@@ -164,7 +164,7 @@ fun MapScreen(
     onReplaceFavorite: (FavoriteStation, Int) -> Unit,
     /**
      * Raised by one for each "use my location" from outside the map (the
-     * tutorial, permission already granted): opens near me exactly as the
+     * tutorial, replayed or on a first run): opens near me exactly as the
      * my-location button does. A counter, so a rotation doesn't repeat it.
      */
     nearMeRequest: Int = 0,
@@ -337,6 +337,10 @@ fun MapScreen(
         if (nearMeRequest > nearMeHandled) {
             nearMeHandled = nearMeRequest
             openNearMe()
+            // A station's sheet left expanded under Settings (tutorial replayed from
+            // there): the list opens collapsed, with its circle in view.
+            sheetExpanded = false
+            if (sheetState?.currentValue == SheetValue.Expanded) sheetState.partialExpand()
         }
     }
     val selectStation = { id: Int ->

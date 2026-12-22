@@ -62,7 +62,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-/** Theme, map style, language and "Update data now", plus the way to About. */
+/** Theme, map style, language and "Update data now", plus the way to the tutorial and to About. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -82,6 +82,7 @@ fun SettingsScreen(
     /** The last automatic check for new prices failed (the date pill's short "check failed"). */
     lastCheckFailed: Boolean,
     onUpdateNow: () -> Unit,
+    onReplayTutorial: () -> Unit,
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -136,6 +137,11 @@ fun SettingsScreen(
             UpdateNowRow(dataUpdate, lastChecked, currentPricesAt, origin, showMimitNote, lastCheckFailed, onUpdateNow)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_replay_tutorial)) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
+                modifier = Modifier.clickable(role = Role.Button, onClick = onReplayTutorial),
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.about_title)) },
                 leadingContent = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },

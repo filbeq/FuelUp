@@ -48,6 +48,10 @@ data object SettingsRoute : NavKey
 @Serializable
 data object AboutRoute : NavKey
 
+/** The tutorial opened again from Settings (issue #25). The first run's is an overlay instead. */
+@Serializable
+data object TutorialRoute : NavKey
+
 /**
  * Top-level UI. Navigation 3 keeps the back stack (a saved list of screens,
  * starting with the map) and handles system Back between screens.
@@ -91,11 +95,23 @@ fun FuelUpApp(
     }
     // The first-run tutorial (issue #19), over everything while the prices download.
     var tutorialOpen by rememberSaveable { mutableStateOf(tutorialViewModel.showAtStart) }
-    // Each "use my location" from the tutorial, for the map to act on once.
+    // Each "show stations near me" from the tutorial (first run or replay), for the map to act on once.
     var nearMeRequest by rememberSaveable { mutableIntStateOf(0) }
     // Another screen is on top: the map gives up Back and accessibility.
     val mapCovered = backStack.last() != MapRoute || tutorialOpen
-    PortraitOnPhones(locked = tutorialOpen)
+    PortraitOnPhones(locked = tutorialOpen || TutorialRoute in backStack)
+
+    val tutorial = @Composable { replay: Boolean, onDone: (nearMe: Boolean) -> Unit ->
+        TutorialScreen(
+            choice = mapState.choice,
+            // Saved and used as if chosen on the map.
+            onChoiceChange = mapViewModel::setChoice,
+            mapColors = CurrentMapProvider.sketchColors(settings.mapStyle, darkTheme = isSystemInDarkTheme()),
+            mapDark = settings.mapStyle.isDark(isSystemInDarkTheme()),
+            onDone = onDone,
+            replay = replay,
+        )
+    }
 
     Box {
         MapScreen(
@@ -146,6 +162,7 @@ fun FuelUpApp(
                         showMimitNote = mapState.showMimitNote,
                         lastCheckFailed = mapState.status == DataStatus.Failed,
                         onUpdateNow = mapViewModel::updateNow,
+                        onReplayTutorial = backStack::openTutorial,
                         onOpenAbout = { backStack.add(AboutRoute) },
                         onBack = { backStack.removeAt(backStack.lastIndex) },
                     )
@@ -153,24 +170,27 @@ fun FuelUpApp(
                 entry<AboutRoute> {
                     AboutScreen(onBack = { backStack.removeAt(backStack.lastIndex) })
                 }
+                entry<TutorialRoute> {
+                    // The saved "seen" isn't touched: this isn't the first run.
+                    tutorial(true) { nearMe ->
+                        if (nearMe) {
+                            if (backStack.leaveTutorialForMap()) nearMeRequest++
+                        } else {
+                            backStack.closeTutorial()
+                        }
+                    }
+                }
             },
         )
         // An overlay, not a back-stack entry: Back on its first page is then the
         // system's own (leave the app), predictive back included.
         if (tutorialOpen) {
-            TutorialScreen(
-                choice = mapState.choice,
-                // Saved and used as if chosen on the map.
-                onChoiceChange = mapViewModel::setChoice,
-                mapColors = CurrentMapProvider.sketchColors(settings.mapStyle, darkTheme = isSystemInDarkTheme()),
-                mapDark = settings.mapStyle.isDark(isSystemInDarkTheme()),
-                onDone = { nearMe ->
-                    tutorialViewModel.finish()
-                    tutorialOpen = false
-                    // Location granted on its last page: the map opens near me, as with its button.
-                    if (nearMe) nearMeRequest++
-                },
-            )
+            tutorial(false) { nearMe ->
+                tutorialViewModel.finish()
+                tutorialOpen = false
+                // Location granted on its last page: the map opens near me, as with its button.
+                if (nearMe) nearMeRequest++
+            }
         }
     }
 }
