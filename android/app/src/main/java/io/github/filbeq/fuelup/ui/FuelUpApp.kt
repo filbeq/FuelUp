@@ -1,7 +1,10 @@
 package io.github.filbeq.fuelup.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -11,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,6 +95,7 @@ fun FuelUpApp(
     var nearMeRequest by rememberSaveable { mutableIntStateOf(0) }
     // Another screen is on top: the map gives up Back and accessibility.
     val mapCovered = backStack.last() != MapRoute || tutorialOpen
+    PortraitOnPhones(locked = tutorialOpen)
 
     Box {
         MapScreen(
@@ -167,5 +172,28 @@ fun FuelUpApp(
                 },
             )
         }
+    }
+}
+
+/**
+ * Holds a phone in portrait while [locked] (the tutorial is open: its pages are
+ * laid out for it). Large screens (smallest width >= 600 dp) keep both
+ * orientations; Android ignores orientation locks there anyway from targetSdk 36.
+ *
+ * The lock belongs to the activity and outlives a recreation (a rotation, a
+ * theme change), so each new activity sets what is right for the screen it
+ * shows. Never "what it was before": after a recreation that is the lock
+ * itself. The app asks for no orientation anywhere else, so not locked always
+ * means unspecified.
+ */
+// Deliberate, phones only and only while the tutorial is open (owner's decision).
+@SuppressLint("SourceLockedOrientationActivity")
+@Composable
+private fun PortraitOnPhones(locked: Boolean) {
+    val activity = LocalActivity.current ?: return
+    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+    val wanted = if (locked && phone) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    LaunchedEffect(activity, wanted) {
+        if (activity.requestedOrientation != wanted) activity.requestedOrientation = wanted
     }
 }
