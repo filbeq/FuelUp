@@ -741,12 +741,22 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: none (done: #7, #13, #15–#21, #25, #26);
-0.4.1 (start-up and rendering performance, no new features): #14, #22, and
-#27 (TalkBack actions on the list handle);
-0.5.0: #8, #23; no milestone: #24 and the others. Next: release 0.4.0; and
-the rest of step 8 (see the backlog below). User-visible
-changes go in `release-notes/0.4.0.md`.
+Release 0.4.0 (2026-12-22): #7, #13, #15–#21, #25, #26 (below), map credits
+kept above the navigation bar, README rewritten with screenshots. Tag `v0.4.0`,
+GitHub pre-release by the workflow, same certificate (`a518a687…`). Update over
+the published 0.3.1 tested on an API 36 emulator with the signed dry-run APK
+(ARM code translated; every file inside is identical to the published APK's):
+favourite, fuel, theme and cached prices kept, no tutorial, no
+crash. **Still to do: the release checklist on the owner's phone** with the
+published APK (DEVELOPMENT.md "Release test checklist"). Found, already in
+0.3.1, not fixed: with the dark theme chosen in the app while Android is light,
+the full-screen search has dark status bar icons on a dark background.
+
+Milestones (open issues): next is 0.4.1 (start-up and rendering performance,
+no new features): #14, #22, #27 (TalkBack actions on the list handle) and #28
+(stations drawn far from their municipality, right province); 0.5.0: #8, #23;
+no milestone: #24 and the others. Then the rest of step 8 (see the backlog
+below). User-visible changes go in `release-notes/0.4.1.md`.
 
 Done for 0.4.0: #7 (2026-12-22): see "Update notice"; checked on the phone with
 the test server and the real API (DEVELOPMENT.md "Update notice"). Phones on 0.3.1
