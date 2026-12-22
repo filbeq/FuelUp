@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,9 +100,9 @@ import kotlinx.coroutines.launch
  * they follow the theme, the map style and the language. Only the fuel panel
  * on page 2 works ([onChoiceChange]: the choice is saved as if made on the
  * map); everything else is [ShowOnly]. The prices download underneath; nothing
- * here shows it. Skip or "Start now" calls [onDone] with false; "Use my
- * location" on the last page asks for the location permission (only then) and
- * calls it with true if granted, false if not. Back goes to the previous
+ * here shows it. Skip or "Start without location" calls [onDone] with false;
+ * "Show stations near me" on the last page asks for the location permission
+ * (only then) and calls it with true if granted, false if not. Back goes to the previous
  * page; on the first one it isn't handled, so it leaves the app (the tutorial
  * then shows again next time).
  *
@@ -342,13 +339,17 @@ private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Bool
             )
         }
         if (buttons != null) {
-            // One width, the wider label's, so the two read as a pair.
-            Column(Modifier.padding(top = 12.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = buttons.onStart, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.tutorial_start), textAlign = TextAlign.Center)
+            // The main way in first; starting without the location is the quieter choice.
+            Column(
+                Modifier.padding(top = 12.dp),
+                horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Button(onClick = buttons.onUseLocation) {
+                    Text(stringResource(R.string.tutorial_near_me), textAlign = TextAlign.Center)
                 }
-                OutlinedButton(onClick = buttons.onUseLocation, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.tutorial_use_location), textAlign = TextAlign.Center)
+                TextButton(onClick = buttons.onStart) {
+                    Text(stringResource(R.string.tutorial_start_without_location), textAlign = TextAlign.Center)
                 }
             }
         }
