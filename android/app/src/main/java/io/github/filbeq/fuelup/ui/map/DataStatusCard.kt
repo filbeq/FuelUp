@@ -3,7 +3,7 @@ package io.github.filbeq.fuelup.ui.map
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,8 +34,8 @@ import java.time.Instant
 fun DataStatusCard(state: MapUiState, modifier: Modifier = Modifier) {
     val snapshot = state.snapshot
     val loading = state.status == DataStatus.ReadingCache || state.status == DataStatus.Loading
-    // Short texts: each must fit beside the widest fuel button on a portrait phone
-    // (see MapTopControls), or the button drops to a row of its own.
+    // Short texts: they wrap beside the fuel button on a narrow phone (see
+    // MapTopControls, which also counts on the longest word here).
     val message: Int? = when (state.status) {
         DataStatus.ReadingCache -> if (snapshot == null) R.string.status_reading_cache else null
         DataStatus.Loading, DataStatus.Ready -> null
@@ -48,15 +48,18 @@ fun DataStatusCard(state: MapUiState, modifier: Modifier = Modifier) {
     val label = snapshot?.let { DataDateLabel.of(pricesAtDate(it.meta.pricesAt), now) }
 
     PillSurface(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Flows: beside a long date on a narrow phone, the spinner goes under it
+        // (in a Row it would be left with no width).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val centred = Modifier.align(Alignment.CenterVertically)
             if (snapshot != null) {
-                DataDateTitle(snapshot.meta.pricesAt, now)
+                DataDateTitle(snapshot.meta.pricesAt, now, centred)
             }
             if (loading) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(centred.size(16.dp), strokeWidth = 2.dp)
             }
             if (snapshot == null && message != null && loading) {
-                Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(message), centred, style = MaterialTheme.typography.bodyMedium)
             }
         }
         // Older than what should exist by now: said plainly, not as an error.
@@ -89,8 +92,8 @@ fun DataDatePill(pricesAt: String, now: Instant, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun DataDateTitle(pricesAt: String, now: Instant) {
-    Text(dataDateText(pricesAt, now, inSentence = false), style = MaterialTheme.typography.titleSmall)
+private fun DataDateTitle(pricesAt: String, now: Instant, modifier: Modifier = Modifier) {
+    Text(dataDateText(pricesAt, now, inSentence = false), modifier, style = MaterialTheme.typography.titleSmall)
 }
 
 /** The pill's card: the floating surface, at least as tall as the buttons beside it. */

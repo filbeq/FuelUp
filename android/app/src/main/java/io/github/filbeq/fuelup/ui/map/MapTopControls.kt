@@ -25,7 +25,10 @@ import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
  *
  * Narrow windows (portrait phone): the search bar across the top with the gear
  * on its right; under it the date pill on the left and the fuel button on the
- * right (the fuel button drops to a third row if both don't fit).
+ * right. A long pill text wraps inside the pill, beside the button. Only when
+ * the room left there is under [MIN_PILL_EMS] (large font, small phone) is the
+ * fuel button under the pill. So its place depends on the screen, the font and
+ * the chosen fuel, never on the pill's text: it doesn't move when that changes.
  * Wide windows ([wide]: landscape phone, tablet): one row. The search bar is on
  * the left, as wide as the side panel and aligned with it (the panel opens
  * under it), then the gear; the pill is centred in the rest of the row and the
@@ -53,6 +56,7 @@ fun MapTopControls(
     modifier: Modifier = Modifier,
 ) {
     val firstRun = showsFirstRunCard(state)
+    val titleSize = MaterialTheme.typography.titleSmall.fontSize
     Layout(
         contents = listOf(
             // 4 dp above and below: as tall as the gear with its padding, centres aligned.
@@ -108,10 +112,13 @@ fun MapTopControls(
         val sameRow = wide && pillWanted + fuel.width <= width - restStart
         val left = if (sameRow) restStart else 0
         val pillSpace = (width - left - fuel.width).coerceAtLeast(0)
-        val pill = pillPart.first().measure(loose.copy(maxWidth = if (wide) pillSpace else width))
-        val pillFitsBeside = pill.width + fuel.width <= width - left
+        // Room for the longest word, in the pill's text size (so it follows the
+        // font scale), and the pill's margins and padding. Wide windows always have it.
+        val minPill = MIN_PILL_EMS * titleSize.toPx() + PILL_SIDES.toPx()
+        val beside = pillSpace >= minPill
+        val pill = pillPart.first().measure(loose.copy(maxWidth = if (beside) pillSpace else width))
         val pillY = if (sameRow) 0 else rowHeight
-        val fuelY = if (pillFitsBeside) pillY + fuelDrop else pillY + pill.height
+        val fuelY = if (beside) pillY + fuelDrop else pillY + pill.height
         val height = maxOf(rowHeight, pillY + pill.height, fuelY + fuel.height)
         layout(width, height) {
             bar.place(0, (rowHeight - bar.height) / 2)
@@ -120,7 +127,7 @@ fun MapTopControls(
                 // Centred in the rest of the row, shifted left only to keep clear of the fuel button.
                 sameRow -> ((restStart + width - pill.width) / 2).coerceAtMost(pillSpace + left - pill.width).coerceAtLeast(left)
                 // On the right, next to the fuel button (wide), or on the left under the bar (narrow).
-                wide && pillFitsBeside -> width - fuel.width - pill.width
+                wide && beside -> width - fuel.width - pill.width
                 else -> 0
             }
             pill.place(pillX, pillY)
@@ -146,6 +153,16 @@ private fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private val SETTINGS_BUTTON_SIZE = 48.dp
+
+/**
+ * The narrowest pill text column beside the fuel button, in text sizes (so it
+ * grows with the font scale). "Caricamento…", the longest word of any pill
+ * text, takes 6.5 of them in the Redmi's Roboto and 6.6 in Android 16's;
+ * narrower, it would break in the middle.
+ */
+private const val MIN_PILL_EMS = 6.8f
+/** The pill's margins (8 dp) and padding (12 dp), on both sides. */
+private val PILL_SIDES = 40.dp
 
 /** Narrower than this (padding included), the first-run card leaves the fuel button its own row. */
 private val MIN_CARD_WIDTH = 180.dp
