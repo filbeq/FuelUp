@@ -451,6 +451,9 @@ diesel only as HVO or another non-standard product were hidden.
   (empty map) or in Settings, so they can't be confused with an expensive
   price; the one case over saved prices is the pill's "Aggiorna l'app", a
   text, not a price.
+  Exception (owner's decision, 2026-12-22): the near-me radius circle, its
+  centre dot and the accuracy disc are teal (`LocationColor*`: `#0F5C63` on the
+  light map, `#9BE3E6` on the dark one). Nothing else in the UI may be teal or green because of it.
 - Maps: MapLibre Native for Android (`org.maplibre.gl:android-sdk`) wrapped in
   Compose with `AndroidView` around `MapView`, kept in a single file. Chosen
   over the `maplibre-compose` wrapper, which is pre-1.0 with frequent breaking
@@ -633,11 +636,11 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     only; never saved or sent.
   - Drawn honestly: a translucent disc of the reported accuracy plus a small
     centre mark (no precise-looking dot); the search radius as a
-    circle (solid line on a soft halo); the camera fits it whole and centred between the top
+    circle (thin dashed line, very light fill); the camera fits it whole and centred between the top
     controls and the sheet, 16 dp clear, also of the FAB and compass
     (`map/CircleFrame.kt`, `CIRCLE_MARGIN_DP`).
-    Colours follow the map's darkness (`LocationColor*`, like the clusters),
-    every line has a halo in the opposite tone.
+    Teal, by the map's darkness (`LocationColor*`; exception under
+    "Palette"); the disc has no outline, the dot a white ring.
     The camera fits the circle only for a new fix or radius while "near me" is
     open (last fit saved across rotation); the saved camera is the view's
     centre, since after a fit MapLibre keeps the padding in the camera target. Disc and circle lie under the

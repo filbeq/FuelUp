@@ -793,9 +793,8 @@ row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
   `logcat -b events` that the activity really was recreated
   (`wm_relaunch_resume_activity`): MIUI resets `user_rotation` to 0.
 - **Near-me preview** (page 6, `NearMeIllustration`): drawn like the map's
-  `UserLocationLayers` (circle 2.5 dp on a 5 dp half-transparent halo,
-  accuracy disc 20% with 2 dp line on a 4 dp halo, 12 dp centre mark in an
-  8 dp-radius halo ring) in `LocationColor*`/`LocationHalo*` by the map
+  `UserLocationLayers`, from the same constants (dashed circle, light fill,
+  accuracy disc, ringed dot) and in the same `LocationColor*`, by the map
   style's darkness (`mapDark`), not the app theme; circle radius 40% of the
   illustration's shorter side, stations placed as fractions of it (icon
   centre on the spot), prices only (page 3 explained the colours).
@@ -1235,8 +1234,13 @@ Play Store Data safety form declares nothing collected.
 
 **On the map** (`map/UserLocationLayers.kt`). A translucent disc as large as
 the reported accuracy with a small centre mark (no precise-looking dot), and
-the search radius as a solid circle on a soft halo. Colours follow the map's
-darkness, like the clusters. Disc and circle lie under the stations; the centre
+the search radius as a circle: a thin dashed line and a very light fill, so
+roads and place names stay readable. Teal, in a shade per map darkness; the
+one exception to "no green outside prices", for the circle, its dot and the
+accuracy disc only (see the palette in CLAUDE.md). The source has tolerance 0:
+MapLibre's default simplification left a small accuracy disc with 16 corners. MapLibre stretches the dashes while zooming in
+and shortens them again at each whole zoom level: its dash lengths can't be
+fixed on screen. Disc and circle lie under the stations; the centre
 mark is drawn above them, so price labels that would collide with it are left
 out rather than half-covered. Shown only while "near me" is open.
 
