@@ -562,7 +562,8 @@ shows. When done: `adb reverse --remove tcp:8099` and a plain
 Issue #19, `ui/tutorial/`. On a first run six pages explain the app while the
 prices download underneath; nothing in it shows the download (the first-run
 card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
-(page 6) closes it.
+(page 6) closes it. Bottom row: "Indietro" / "Back" (from page 2), page dots
+centred, "Avanti" / "Next" (pages 1–5).
 
 | # | Illustration (the app's own component) | Title / line (Italiano · English) |
 |---|---|---|
@@ -570,7 +571,7 @@ card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
 | 2 | Fuel panel (`FuelChoicePanel`: tiles + Self/Servito), **working** | Il tuo carburante · Your fuel / Scegli quello che usi. · Pick the one you use. |
 | 3 | Three markers (`StationIcons`), example price and class word under each | Verde conviene, rosso no · Green is cheap, red isn't / Rispetto ai distributori vicini. · Compared with nearby stations. |
 | 4 | Date pill (`DataDatePill`, yesterday 08:00) 1.25× with the fuel button beside it, dimmed | Prezzi di ieri alle 8:00 · Yesterday's prices at 8:00 / Si aggiornano da soli ogni giorno. · They update by themselves every day. |
-| 5 | Search bar, an invented starred station (`StationSheetHeader`, "Esempio" / "Example" above) | Cerca e salva i preferiti · Search and save favourites |
+| 5 | Search bar, an invented starred station (`StationSheetHeader`, "Esempio" / "Example" above, silent for TalkBack) | Cerca e salva i preferiti · Search and save favourites |
 | 6 | The drawn map alone, "Inizia ora" | Pronto? · Ready? |
 
 - **When** (`data/Tutorial.kt`): key `tutorial` in `settings.xml`, `NONE` →
@@ -611,7 +612,11 @@ card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
   at most 460 dp, more only if its content needs it) and the same top margin
   (a third of the spare height), so titles stay at one height while swiping.
   Portrait and tablets: one column, at most 600 dp wide; a wide but short
-  window (phone in landscape): illustration left, text right. Each page
+  window: illustration left, text right. Phones (smallest width < 600 dp) are
+  held in portrait while the tutorial is open (`PortraitOnPhones`: released
+  when it closes, kept across the recreation a rotation causes), so this
+  is only for windows that ignore the lock (split screen); tablets turn
+  freely (Android ignores orientation locks there from targetSdk 36 anyway). Each page
   scrolls when it doesn't fit (landscape phone page 5 at 130% font). Margins
   are narrow (12 dp page, 8 dp map, 8 dp card sides): with 16/12/12, at 130%
   font "Methane" didn't fit its tile and the example price wrapped. Page 4's
@@ -643,9 +648,34 @@ card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
   compared, no keyboard); users with prices and no key: no tutorial; seen +
   failed download: card only; screenrecord of a whole first run. Pixel Tablet
   emulator: portrait, landscape, Skip → card in the wide layout → prices.
-  TalkBack: not yet (planned with the owner). uiautomator reports the bottom
+  Bottom row (22 Dec): pages 2 and 5 light/dark, 130% font, landscape (before
+  the lock); Back from page 5 to 4. Portrait lock (22 Dec): tutorial opened with landscape asked stays
+  portrait, closes into landscape (screenrecord: the usual rotation, no
+  flash), the map then turns both ways; tablet emulator: tutorial turns,
+  requested orientation stays unspecified. uiautomator reports the bottom
   row as `[0,0][0,0]` on the Redmi: it clips at 2254 px (MIUI's display
   height without the navigation area); taps there work.
+- **TalkBack** (checked with the owner on the Redmi, 22 Dec 2026, TalkBack in
+  Italian). Order on each page: Salta → title (heading) → line → the page's
+  working panel (page 2 only) → Indietro → "Pagina 2 di 6" → Avanti; the text
+  comes first even where the illustration is above it (traversal group with
+  `traversalIndex = -1`; on the text block alone it had no effect). The page
+  number is announced by itself after Next/Back (live region on the dots).
+  Page 2's tiles: radio buttons, "1 di 5", "elemento selezionato" on a double
+  tap, choice saved; Self/Servito a group of 2. Illustrations and the map
+  behind say nothing. First-run card: "Download prezzi…" once (not every
+  percent), "Preparazione prezzi…", "Download non riuscito" once, "Riprova,
+  pulsante"; after Retry "Download dei prezzi" is heard twice (focus moves
+  to the card when the button goes; accepted). The map says "Mappa dei
+  distributori" / "Fuel station map" (`map_description`; MapLibre's own was
+  English-only). Testing tips: on the Redmi adb taps/swipes don't move
+  TalkBack's focus and TalkBack doesn't log its speech, so the owner drives
+  and reports; TalkBack's own tutorial opens the first time it is switched
+  on; switch it off with `settings put secure enabled_accessibility_services
+  ''` (quoted: a bare empty value is "Bad arguments") and
+  `accessibility_enabled 0`, then check `dumpsys accessibility` shows no
+  bound service. Auto-rotate was found switched on three times during these
+  sessions, each time TalkBack had been on: check it and restore it.
 
 ### Performance (measured)
 

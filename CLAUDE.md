@@ -554,9 +554,15 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   `data/Tutorial.kt`): users updating with prices never see it. Real
   components on a drawn invented town (`DrawnMap`, map style's colours, no
   tiles, no parks: green reads as a price); all show-only except page 2's fuel
-  panel, which saves the choice through `MapViewModel.setChoice`. Texts,
-  layout and checks: DEVELOPMENT.md "First-run tutorial". TalkBack check
-  pending (with the owner).
+  panel, which saves the choice through `MapViewModel.setChoice`. Bottom
+  row: Indietro (from page 2; with TalkBack a swipe moves between items, not
+  pages), dots centred, Avanti. Phones (smallest width < 600 dp) held in
+  portrait while it is open, released when it closes; tablets turn freely.
+  TalkBack checked with the owner (22 Dec 2026): text before illustration
+  (traversal group), illustrations silent, page announced, card announced
+  once per phase; the map's description is ours ("Mappa dei distributori",
+  MapLibre's was English-only). Texts, layout, checks and TalkBack testing
+  tips: DEVELOPMENT.md "First-run tutorial".
 - Launch (step 8.7): if the location permission is already granted, the app
   opens on the user (never asks at launch): a last-known fix up to 10 min old
   at once, else a fresh one (20 s); 5 km circle framed for that view only
