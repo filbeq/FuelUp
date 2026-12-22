@@ -705,9 +705,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21);
+Milestones (open issues): 0.4.0: #7, #13, #25 (done: #15–#21);
 0.4.1 (start-up and rendering performance, no new features): #14, #22;
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13, #25; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
