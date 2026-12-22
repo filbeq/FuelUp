@@ -52,8 +52,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -207,7 +209,19 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelCho
         }
     }
     val text = @Composable { modifier: Modifier ->
-        PageText(title, line, centred = !twoColumns, startButton = if (page == PAGE_COUNT - 1) onDone else null, modifier = modifier)
+        PageText(
+            title,
+            line,
+            centred = !twoColumns,
+            startButton = if (page == PAGE_COUNT - 1) onDone else null,
+            // TalkBack reads the title and line before the illustration above them
+            // (page 2's fuel panel), so the page says what it is first.
+            // One group: traversalIndex moves only a group, not its children one by one.
+            modifier = modifier.semantics {
+                isTraversalGroup = true
+                traversalIndex = -1f
+            },
+        )
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullHeight = Modifier.fillMaxWidth().heightIn(min = maxHeight)
@@ -220,7 +234,7 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelCho
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (twoColumns) {
                 Row(
-                    fullHeight.padding(horizontal = 24.dp, vertical = 8.dp),
+                    fullHeight.padding(horizontal = 24.dp, vertical = 8.dp).semantics { isTraversalGroup = true },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
                 ) {
@@ -229,7 +243,8 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelCho
                 }
             } else {
                 Column(
-                    fullHeight.readableWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp + top, bottom = 8.dp),
+                    fullHeight.readableWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp + top, bottom = 8.dp)
+                        .semantics { isTraversalGroup = true },
                     verticalArrangement = Arrangement.spacedBy(32.dp),
                 ) {
                     illustration(Modifier.fillMaxWidth().heightIn(min = area))
