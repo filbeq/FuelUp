@@ -1,6 +1,9 @@
 package io.github.filbeq.fuelup.ui.tutorial
 
+import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -113,6 +117,7 @@ fun TutorialScreen(
     BackHandler(enabled = page > 0) {
         scope.launch { pagerState.animateScrollToPage(page - 1) }
     }
+    PortraitOnPhones()
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // The same height on every page, so the pages don't move when Skip goes.
@@ -153,6 +158,29 @@ fun TutorialScreen(
 }
 
 private const val PAGE_COUNT = 6
+
+/**
+ * Holds a phone in portrait while the tutorial is open: its pages are laid out
+ * for it. Released when the tutorial closes (not during the recreation a
+ * rotation causes: the lock belongs to the activity and outlives it). Large
+ * screens (smallest width >= 600 dp) keep both orientations; Android ignores
+ * orientation locks there anyway from targetSdk 36.
+ */
+// Deliberate, phones only and only while the tutorial is open (owner's decision).
+@SuppressLint("SourceLockedOrientationActivity")
+@Composable
+private fun PortraitOnPhones() {
+    val activity = LocalActivity.current ?: return
+    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+    DisposableEffect(activity, phone) {
+        if (!phone) return@DisposableEffect onDispose {}
+        val before = activity.requestedOrientation
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            if (!activity.isChangingConfigurations) activity.requestedOrientation = before
+        }
+    }
+}
 
 /** Which page is shown: the current one larger and in the primary colour. Read as "Page 2 of 6". */
 @Composable
