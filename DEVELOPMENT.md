@@ -275,6 +275,8 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/data/AppSettings.kt` | Theme and map-style settings and their SharedPreferences store |
 | `java/…/data/Tutorial.kt` | When the first-run tutorial shows (not yet / started / seen) and its store |
 | `java/…/ui/map/MapScreen.kt` | Full-screen map, station sheet (non-modal) or side panel on wide windows, credits that follow them, status bar icons |
+| `java/…/ui/map/MapSheet.kt` | Our bottom sheet over the map: drag, scrolling content, handle ("Sheet behaviour") |
+| `java/…/ui/map/SheetSettle.kt` | Where the sheet goes when let go: rules and thresholds, plain Kotlin |
 | `java/…/ui/map/CompassButton.kt` | Compass button above the my-location button (only while the map is rotated or tilted) |
 | `java/…/ui/map/MapTopControls.kt` | Search bar, settings button, date pill and fuel button over the top of the map (one row or two) |
 | `java/…/ui/map/MapSearch.kt` | The search bar and its results (full screen, or dropping down on wide windows) |
@@ -285,6 +287,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/ui/map/SidePanel.kt` | The side panel (station details, "near me" list) on wide windows |
 | `java/…/ui/WindowSize.kt` | Wide-window test (Material window size classes) and the 600 dp content width for Settings/About |
 | `java/…/map/MapLibreMap.kt` | MapLibre `MapView` inside Compose (all MapLibre glue) |
+| `java/…/map/CircleFrame.kt` | Screen maths: the largest place for the near-me circle in the free map, clear of the corner buttons |
 | `java/…/map/KeepInView.kt` | Screen maths: is a point in the free part of the map, how far to pan it in |
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
 | `java/…/ui/map/MapViewModel.kt` | Loads the cache, then refreshes in the background |
@@ -637,7 +640,7 @@ row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
   then). Refused: the tutorial closes, the app starts as usual (no panel, no
   denial message). The launch fix (permission already granted at start) is
   separate and unchanged, so with the permission already granted "Inizia
-  senza posizione" also opens on the user, list minimised, as any start.
+  senza posizione" also opens on the user, list on its first two stations, as any start.
 - **Replay** (issue #25): Settings → "Rivedi il tutorial" / "Replay the
   tutorial" opens the same `TutorialScreen` (`replay = true`) as a back-stack
   screen (`TutorialRoute`), not the overlay: with the overlay, Back on page 1
@@ -1031,7 +1034,7 @@ the stations around them that sell the chosen fuel.
 
 **At launch**, if the location permission is already granted (it is never
 asked at launch), the app opens on the user: a 5 km circle framed, the list
-lowered to its header. A last known position up to 10 minutes old is used at
+on its first two stations (issue #26; before 0.4.0 lowered to its header). A last known position up to 10 minutes old is used at
 once; a fresh one is then asked for in the background and, when it arrives,
 updates the position, the list and the search distances. The map is framed
 again only if the fresh position is more than 500 m away and the user hasn't
@@ -1039,6 +1042,28 @@ moved the map meanwhile (next paragraph). The 5 km is for that view only: the sa
 back with the button. Nothing is shown while locating, and a failure (no
 position, location off) simply leaves the usual start. It happens once per
 start, not after a rotation. `adb logcat -s FuelUpPerf` shows `launch fix`.
+
+**Framing the circle** (issue #26, `map/CircleFrame.kt`). The circle is whole
+and centred in the free map: under the top controls, above the sheet as it is
+now (two stations or header) or beside the panel, 16 dp from their edges and
+clear of the my-location button and the compass. 16 dp was chosen on phone
+screenshots over 24 and 32. The free map isn't known until the new list has
+been measured, so the circle waits for it and is framed once. Before, it was
+framed with the previous sheet's height: with no station in 5 km, 105 px of it
+were under the list. With no prices yet (first download) it is framed at once
+on an estimate, and again when the list is there.
+
+*Cost of waiting*, measure build on the test phone, 15 + 15 launches in
+alternating rounds, medians: the map reaches the user after 1423 ms instead of
+901 (+522; per round +864, +549, +476), because the list needs the prices read
+and ranked. The last camera move ends at 1423 ms instead of 1366: before, the
+map reached the user sooner but was then framed a second time. It is over the
+0.5 s limit set beforehand; the owner accepted it (2026-12-22) for a single,
+right move. A faster start (see "Measuring start-up") shortens it too.
+
+*Known limit:* on a 360 × 640 dp screen at 130% font, two stations reach up to
+the top controls, so the circle is behind the list until it is dragged down.
+At 100% it fits, about 110 dp across.
 
 **Never against the user** (`ui/map/AutoCamera.kt`, issue #17). The latest user
 action wins: a camera move the app makes some time after it was asked for
@@ -1048,7 +1073,10 @@ once the list is measured (when the first download ends), and the station or
 town shown after the sheet settles. The user's moves are MapLibre's gestures
 (`REASON_API_GESTURE`) and cluster taps; a search result, a list row and a tap
 on a marker count too. The location button and another radius ask for the
-circle again, so they always move the map. When the circle isn't framed
+circle again, so they always move the map. A circle
+still waiting for its list is dropped for good when the user picks a station,
+opens the search or an area list, closes near me or moves the map: closing the
+station later doesn't move the map. When the circle isn't framed
 because of this, "Search this area" shows. A new camera move that isn't
 immediate must go through `AutoCamera` (`ask()`, then `stillWanted()`; a move
 the app decides on its own, like keeping the selected station in view after a
@@ -1095,6 +1123,44 @@ worse than 500 m), a motorway badge and the report age.
 chosen fuel); Back returns to the list. Tapping empty map leaves the selected
 station, or else lowers the list to its header (title, sort, radius) so the
 circle on the map stays explained. Back: station → list → collapsed → closed.
+Dragging never moves the map.
+
+*Why the sheet is our own* (issue #26, `ui/map/MapSheet.kt`). A list rests in
+four positions: full, first two stations, header, closed. Material's
+`BottomSheetScaffold` (1.4.0) has three, so a drag down from two stations
+closed the list. Ways tried on paper: refusing "closed" through
+`confirmValueChange` (experimental, already deprecated in Foundation, also
+called outside drags), closing and reopening on the header (a flash), moving
+Material's peek height by hand (redraws the map screen at every frame). Ours is
+~250 lines on Foundation's stable `AnchoredDraggableState`. It looks like
+Material's (screenshots identical, light and dark), and the station sheet keeps
+Material's rule (`SheetSettle.station`, compared in a unit test).
+
+*Where a list settles* (`SheetSettle.list`; thresholds are constants there,
+kept by the owner after trying them):
+
+- One step in the drag's direction after 56 dp (`STEP_DP`), or when let go at
+  125 dp/s or more (`SWIPE_DP_PER_SECOND`); less than both goes back, and so
+  does a flick against the drag. Both are Material's values.
+- Let go further along, it stops at the position nearest to that point.
+- It closes with one step from the header, or by *where* it is let go: top edge
+  in the lowest half of the header's height (`CLOSE_SHARE`), or finger there
+  after a move at least as long as from two stations to that strip (~230 dp).
+  So a long drag begun on a row of the full list can close it; one begun on a
+  row with two stations showing can't. Speed alone never closes from above
+  the header.
+- Nothing listed: no header position, one step down closes.
+- On rows, a drag down scrolls the list to its top first, then moves the sheet.
+
+TalkBack: the handle says where the sheet is ("First stations"), a double tap
+opens one step (closes from the full list), and the code gives it the actions
+expand, collapse (one position each) and dismiss. Heard on the phone with the
+owner (2026-12-22, Italian): "compresso, primi distributori, maniglia del
+pannello, tocca due volte per espandi, azioni disponibili"; swiping up said
+"Ignora" (TalkBack's own word for dismiss, not our "Chiudi"), swiping down
+"Attiva". Expand and collapse weren't heard, so it isn't confirmed that the
+header position can be reached with TalkBack; if they are missing there,
+Compose's `customActions` with our own labels would list them.
 
 ### Area list
 
@@ -1185,9 +1251,8 @@ the station details and the "near me" list move from the bottom sheet to a
 - **Rotation** keeps the content (station or list, minimised or not) and the
   scroll position. The sheet comes back collapsed or expanded as it was, or
   expanded if the panel was scrolled, so the position stays visible. The
-  sheet state is built from the screen's own saved flags, not from the
-  sheet's built-in saved state, which would bring back how the sheet was
-  before a stay in landscape.
+  sheet state is built from the screen's own saved flags, not saved by itself:
+  that would bring back how the sheet was before a stay in landscape.
 - **Selected station across a rotation** (issue #16): the camera keeps the
   view's centre, zoom, rotation and tilt, so a station centred beside the panel would fall off
   a portrait screen, and one on the left of a portrait screen under the panel.
@@ -1257,7 +1322,8 @@ emulator -avd fuelup_tablet
 ```
 
 Build with `x86_64` (see above). `adb emu geo fix` didn't reach the app's
-location sources there; a test provider does:
+location sources there; a test provider does (for a second position run only the
+last command: adding the provider again loses the app's pending request):
 
 ```sh
 adb shell appops set com.android.shell android:mock_location allow
@@ -1537,5 +1603,6 @@ io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline
 start.
 
-Before 0.4.0, also on the tablet emulator ("Wide screens"): one tutorial replay
-from Settings in landscape (skipped when #25 was done).
+Done for 0.4.0 on the tablet emulator (2026-12-22): one tutorial replay from
+Settings in landscape (skipped when #25 was done): stays in landscape, all six
+pages, "Close" → Settings, near me → the map.

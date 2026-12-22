@@ -321,8 +321,11 @@ diesel only as HVO or another non-standard product were hidden.
   (`data/PlaceNames.kt`, "Reggio nell'Emilia"); station names and addresses
   as MIMIT writes them. 9 names in the data differ from ISTAT's spelling,
   listed in DEVELOPMENT.md; no hard-coded exceptions.
-- Station sheet: non-modal `BottomSheetScaffold` (map stays interactive);
-  collapsed = name + main prices, with Navigate on the price's line (step
+- Station sheet: our own non-modal `ui/map/MapSheet.kt` (issue #26; replaced
+  `BottomSheetScaffold`, which has no header position; same look, station rule
+  copied from Material; map stays interactive). Settling rules and thresholds
+  only in `SheetSettle` (kept by the owner after trying them); why and rules in
+  DEVELOPMENT.md "Sheet behaviour". Collapsed = name + main prices, with Navigate on the price's line (step
   8.7), expanded = details. Back: expanded →
   collapsed → closed. "Navigate" uses a `geo:` intent (any navigation app,
   no Google dependency). Stations at identical coordinates link to each
@@ -582,7 +585,9 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   opens on the user (never asks at launch): a last-known fix up to 10 min old
   at once, else a fresh one (20 s); 5 km circle framed for that view only
   (`radiusOverrideKm`, the saved radius stays for the button; a chip clears
-  it), list minimised to its header. Nothing shown while locating, failures
+  it), list on its first two stations (issue #26). The circle waits for the
+  list and is framed once: map on the user 0.52 s later than before (901 →
+  1423 ms), accepted by the owner; don't undo it for speed. Nothing shown while locating, failures
   silent. After a last-known fix a fresh fix follows in the background: it
   updates position, list and search distances, and re-frames only if it moved
   > 500 m (`Nearby.movedEnough`) and the user hasn't moved the map (see
@@ -610,8 +615,9 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     only; never saved or sent.
   - Drawn honestly: a translucent disc of the reported accuracy plus a small
     centre mark (no precise-looking dot); the search radius as a
-    circle (solid line on a soft halo); the camera fits it between the top
-    controls and the sheet.
+    circle (solid line on a soft halo); the camera fits it whole and centred between the top
+    controls and the sheet, 16 dp clear, also of the FAB and compass
+    (`map/CircleFrame.kt`, `CIRCLE_MARGIN_DP`).
     Colours follow the map's darkness (`LocationColor*`, like the clusters),
     every line has a halo in the opposite tone.
     The camera fits the circle only for a new fix or radius while "near me" is
@@ -631,6 +637,8 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     list (collapsed, even if it was expanded).
     Only the header (title, sort, radius) is fixed; all rows scroll in one
     list, back at the top when the sheet collapses.
+    Positions by drag or swipe, one step each: full ↔ two stations ↔ header ↔
+    closed; a long drag let go at the bottom closes (by place, never speed).
   - Empty-map tap: with a station selected, leaves it (back to the list as
     it was, or nothing); otherwise lowers the list to its header: title,
     order and radius (kept, so the circle on the map stays explained).
@@ -711,9 +719,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13, #26 (done: #15–#21, #25);
+Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21, #25, #26);
 0.4.1 (start-up and rendering performance, no new features): #14, #22;
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13, #26; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
@@ -722,7 +730,7 @@ fails, and no more crash on an impossible data date. Checked on the phone with
 the test server (each failure, and the real MIMIT over Wi-Fi). #17
 (2026-12-15): see "Automatic camera moves"; checked on the phone with a delayed
 download (launch fix, location button, rotation, drag during the animation).
-The re-frame after a fresher launch fix is unit-tested only. #17 was also
+The re-frame after a fresher launch fix: checked on the emulator with #26. #17 was also
 hand-tested with pinch, two-finger rotate, tilt and double-tap-and-drag.
 #15 (2026-12-21): the MIMIT note only when it applies; checked on the phone
 with the test server and with Wi-Fi and mobile data off (Settings on a first
@@ -745,9 +753,16 @@ ora", refusal, already granted, landscape panel) and TalkBack with the owner.
 list"); it also affected town searches on a fresh start and after near me, not
 only the first download. Checked on the phone with the test server (old and new
 build, same steps); wide layout in phone landscape only.
+#26 (2026-12-22): circle framed once and whole, list on two stations at
+launch, header position by drag (see "Station sheet", "Launch", "Near me").
+Checked on the phone (radius in each position, 0/1 station, turned map, dark,
+landscape, 130% font, first download with the test server, station picked while
+the circle waits, recordings frame by frame; gestures tried by the owner)
+and the emulator (360 × 640 dp, tablet, fresh fix 4 km away).
 #25 (2026-12-22): replay the tutorial from Settings; also fixed the app stuck
 in portrait after a tutorial opened in landscape or a theme change during it.
-Checked on the phone (DEVELOPMENT.md "First-run tutorial"); tablet not tried.
+Checked on the phone (DEVELOPMENT.md "First-run tutorial") and, 2026-12-22, in
+landscape on the tablet emulator.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -765,7 +780,11 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- Near-me circle partly under the sheet on the first tap after launch: #26.
+- TalkBack on the sheet's handle: position and double tap are read; the expand
+  and collapse actions weren't found by the owner, so reaching the header
+  position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour").
+- 360 × 640 dp screen at 130% font: two stations cover the near-me circle until
+  the list is dragged down (#26, DEVELOPMENT.md "Near me"; noted in #13).
 - Approximate vs precise choice in the Android 12+ permission dialog is
   untested (the only test phone runs Android 11).
 - The user's centre mark can hide a nearby cluster's "from" pill (by design:
