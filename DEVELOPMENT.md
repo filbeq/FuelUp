@@ -190,8 +190,10 @@ lines):
 | Release workflow fails | one per tag |
 | GitHub drops every scheduled run of a day | none: nothing ran, so nothing failed (known gap) |
 
-The README badge shows the last scheduled publish run, so red means "something
-we publish is broken", not "phones lack prices".
+[![Published data](https://github.com/filbeq/FuelUp/actions/workflows/publish-data.yml/badge.svg?event=schedule)](https://github.com/filbeq/FuelUp/actions/workflows/publish-data.yml)
+
+This badge shows the last scheduled publish run, so red means "something we
+publish is broken", not "phones lack prices".
 
 Rules and tests: `pipeline/fuel_pipeline/freshness.py`,
 `pipeline/tests/test_freshness.py`. To try it: a manual publish run with an old

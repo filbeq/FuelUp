@@ -7,6 +7,12 @@ Ministry of Enterprises and Made in Italy (MIMIT).
 This is an unofficial app. It is not affiliated with or endorsed by the
 Ministry.
 
+<p>
+  <img src="docs/screenshots/map.webp" width="32%" alt="Map of western Milan with petrol prices: green markers for cheap stations, grey for average, orange for expensive, and circles that group several stations">
+  <img src="docs/screenshots/nearby.webp" width="32%" alt="Stations within 5 km of a position in Milan, listed from the cheapest, with a circle on the map showing the area">
+  <img src="docs/screenshots/station.webp" width="32%" alt="A station selected on the map, with its petrol price, how it compares with stations nearby, and a Navigate button">
+</p>
+
 Choose petrol, diesel, LPG, methane or LNG, and the map marks stations as cheap,
 average or expensive compared with the ones nearby. You can also:
 
@@ -18,12 +24,6 @@ average or expensive compared with the ones nearby. You can also:
 The app keeps the last prices it downloaded, so you can look them up offline.
 It is in English and Italian.
 
-<p>
-  <img src="docs/screenshots/map.webp" width="32%" alt="Map of central Milan with petrol prices: green markers for cheap stations, grey for average, orange for expensive, and circles that group several stations">
-  <img src="docs/screenshots/nearby.webp" width="32%" alt="Stations within 5 km of a position in Milan, listed from the cheapest, with a circle on the map showing the area">
-  <img src="docs/screenshots/station.webp" width="32%" alt="A station selected on the map, with its petrol price, how it compares with stations nearby, and a Navigate button">
-</p>
-
 ## Install
 
 FuelUp needs Android 8 or later. It is still a pre-release and is not on the
@@ -34,7 +34,9 @@ Play Store.
    `FuelUp-<version>.apk` from the newest release.
 2. Open the file. If Android blocks it, allow your browser or file manager to
    install unknown apps, then go back.
-3. Tap **Install**.
+3. Tap **Install**. Google Play Protect may warn you because the app isn't from
+   the Play Store: tap **Scan app** if it offers that, otherwise **More
+   details**, then **Install anyway**.
 
 When a new version is out, the app tells you and links to its page. Install it
 the same way: your favourites and settings are kept.
@@ -85,5 +87,3 @@ are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Report problems on the [issues page](https://github.com/filbeq/FuelUp/issues).
 To build the app, see [DEVELOPMENT.md](DEVELOPMENT.md).
-
-[![Published data](https://github.com/filbeq/FuelUp/actions/workflows/publish-data.yml/badge.svg?event=schedule)](https://github.com/filbeq/FuelUp/actions/workflows/publish-data.yml)
