@@ -156,7 +156,7 @@ diesel only as HVO or another non-standard product were hidden.
   prices for > 3 h, or yesterday's prices aren't published by 14:00 Italian
   time. Not after a successful deploy (Pages may serve the old meta.json for
   minutes), not in backed-off runs; MIMIT unreachable is never a failure.
-  Badge (last scheduled publish run) and email table: DEVELOPMENT.md
+  README badge = last scheduled publish run. Email table: DEVELOPMENT.md
   "Freshness alarm". Known gap: a day with every scheduled run dropped emails
   nothing.
 - Version the JSON schema; the app must reject unknown major versions gracefully.
