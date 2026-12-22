@@ -547,6 +547,16 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     station names/addresses stay as provided by MIMIT
 - Language: the in-app setting works on every Android version (AppCompat);
   on Android 13+ it is the same setting as the system per-app language picker.
+- First-run tutorial (issue #19, stage C1, `ui/tutorial/`): six pages over
+  the first download, an overlay in `FuelUpApp` (not a back-stack entry; Back
+  = previous page, on page 1 leaves the app). Shown when key `tutorial` is
+  `STARTED`, or missing with no cache (`NONE`/`STARTED`/`SEEN`,
+  `data/Tutorial.kt`): users updating with prices never see it. Real
+  components on a drawn invented town (`DrawnMap`, map style's colours, no
+  tiles, no parks: green reads as a price); all show-only except page 2's fuel
+  panel, which saves the choice through `MapViewModel.setChoice`. Texts,
+  layout and checks: DEVELOPMENT.md "First-run tutorial". TalkBack check
+  pending (with the owner).
 - Launch (step 8.7): if the location permission is already granted, the app
   opens on the user (never asks at launch): a last-known fix up to 10 min old
   at once, else a fresh one (20 s); 5 km circle framed for that view only

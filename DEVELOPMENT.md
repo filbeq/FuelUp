@@ -273,6 +273,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/ui/settings/SettingsScreen.kt` | Theme, map style and language choices, "Update data now" with the data source; link to About |
 | `java/…/ui/settings/SettingsViewModel.kt` | Saves theme/map style; applies theme and language through AppCompat |
 | `java/…/data/AppSettings.kt` | Theme and map-style settings and their SharedPreferences store |
+| `java/…/data/Tutorial.kt` | When the first-run tutorial shows (not yet / started / seen) and its store |
 | `java/…/ui/map/MapScreen.kt` | Full-screen map, station sheet (non-modal) or side panel on wide windows, credits that follow them, status bar icons |
 | `java/…/ui/map/CompassButton.kt` | Compass button above the my-location button (only while the map is rotated or tilted) |
 | `java/…/ui/map/MapTopControls.kt` | Search bar, settings button, date pill and fuel button over the top of the map (one row or two) |
@@ -288,6 +289,10 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
 | `java/…/ui/map/MapViewModel.kt` | Loads the cache, then refreshes in the background |
 | `java/…/ui/map/DataStatusCard.kt` | The date pill: data date, "Loading…" at start-up, offline / error / update messages over saved prices |
+| `java/…/ui/tutorial/TutorialScreen.kt` | The first-run tutorial: six pages drawn with the app's own components; only the fuel panel (page 2) works |
+| `java/…/ui/tutorial/DrawnMap.kt` | The invented town drawn under the tutorial's components, in the map style's colours |
+| `java/…/ui/tutorial/TutorialExamples.kt` | Example prices and the example station for the tutorial, per fuel |
+| `java/…/ui/tutorial/TutorialViewModel.kt` | Whether the app opens on the tutorial; started / seen |
 | `java/…/ui/map/FirstRunCard.kt` | The first download (no prices on the phone): percentage and bar, "Preparing prices…", error + Retry |
 | `java/…/data/DownloadProgress.kt` | One whole percentage over one or two files being downloaded |
 | `java/…/data/DataDateLabel.kt` | How the data date reads ("yesterday", or weekday and date) and when it counts as late |
@@ -551,6 +556,96 @@ instead, or use a plain debug build for a real offline test. Without `-PmimitUrl
 uses the real MIMIT. The server prints every request, so a file downloaded twice
 shows. When done: `adb reverse --remove tcp:8099` and a plain
 `./gradlew :app:installDebug`.
+
+### First-run tutorial
+
+Issue #19, `ui/tutorial/`. On a first run six pages explain the app while the
+prices download underneath; nothing in it shows the download (the first-run
+card does, once it is closed). Skip (pages 1–5) or "Inizia ora" / "Start now"
+(page 6) closes it.
+
+| # | Illustration (the app's own component) | Title / line (Italiano · English) |
+|---|---|---|
+| 1 | The app's icon (launcher pump on the brand blue, in a circle) | Benvenuto in FuelUp · Welcome to FuelUp / I prezzi dei carburanti, sulla mappa. · Fuel prices, on the map. |
+| 2 | Fuel panel (`FuelChoicePanel`: tiles + Self/Servito), **working** | Il tuo carburante · Your fuel / Scegli quello che usi. · Pick the one you use. |
+| 3 | Three markers (`StationIcons`), example price and class word under each | Verde conviene, rosso no · Green is cheap, red isn't / Rispetto ai distributori vicini. · Compared with nearby stations. |
+| 4 | Date pill (`DataDatePill`, yesterday 08:00) 1.25× with the fuel button beside it, dimmed | Prezzi di ieri alle 8:00 · Yesterday's prices at 8:00 / Si aggiornano da soli ogni giorno. · They update by themselves every day. |
+| 5 | Search bar, an invented starred station (`StationSheetHeader`, "Esempio" / "Example" above) | Cerca e salva i preferiti · Search and save favourites |
+| 6 | The drawn map alone, "Inizia ora" | Pronto? · Ready? |
+
+- **When** (`data/Tutorial.kt`): key `tutorial` in `settings.xml`, `NONE` →
+  `STARTED` (written when shown) → `SEEN` (Skip or Start now). Shown when
+  `STARTED`, or `NONE` with no saved prices (`StationRepository.hasCache`:
+  meta.json and stations.json exist). So users updating from an older version
+  (prices, no key) never see it; one closed halfway (Back on page 1, swiped
+  away, even after the download finished) sees it again; once seen, a later
+  first run without prices (failed download, cleared cache) shows only the
+  card. Decided when `TutorialViewModel` is created (main thread, like the
+  settings), so the first frame is already the tutorial.
+- **Where**: an overlay in `FuelUpApp`, over the map and the navigation, not a
+  back-stack entry: Back goes to the previous page, and on page 1 isn't
+  handled, so the system's own Back leaves the app. While it is open the map
+  counts as covered (no Back handler, hidden from TalkBack, status bar icons
+  follow the app theme). Page kept across rotation and process death
+  (`rememberPagerState`).
+- **Fuel choice (page 2)**: the same panel as the fuel sheet, calling
+  `MapViewModel.setChoice`, so a choice is saved and used exactly as if made
+  on the map (also while the first download runs: the prices arrive ranked
+  for it). Skipping keeps the default (Benzina · Self). Pages 3–5 show the
+  choice: example prices (`TutorialExamples`: national medians of 20 Dec
+  2026 per fuel and mode, ±3 c for cheap/expensive, checked against
+  `PriceRanking.classify` in a unit test) and its unit (€/kg for methane).
+- **Drawn map** (`DrawnMap`): an invented town (turned street grid, uneven
+  blocks of buildings, a river, two curved main roads), fixed so every start
+  draws the same; each page looks at a different part. No image, no tiles,
+  no real place. Colours come from the map style the app will show
+  (`MapProvider.sketchColors`: liberty/fiord's background, building, minor
+  road and casing, water; fiord's water a step lighter, it vanished at this
+  size). No parks: green would read as a price colour.
+- **Show-only components** (`ShowOnly`, all but page 2's panel): a transparent
+  layer on top of each component takes its touches (no tap, no ripple, the
+  search field never focuses), while the pager and page scroll above it still
+  get the swipes; focus can't enter it and TalkBack skips it (the page's title
+  says what it is). Swipes over page 2's tiles turn the page without choosing.
+- **Layout**: every page has the same illustration area (60% of the page,
+  at most 460 dp, more only if its content needs it) and the same top margin
+  (a third of the spare height), so titles stay at one height while swiping.
+  Portrait and tablets: one column, at most 600 dp wide; a wide but short
+  window (phone in landscape): illustration left, text right. Each page
+  scrolls when it doesn't fit (landscape phone page 5 at 130% font). Margins
+  are narrow (12 dp page, 8 dp map, 8 dp card sides): with 16/12/12, at 130%
+  font "Methane" didn't fit its tile and the example price wrapped. Page 4's
+  pair shrinks below 1.25× when it doesn't fit ("Benzina · Servito").
+- **Reset for a test** (FuelUp Dev only; move the real cache aside, don't delete it):
+
+  ```bash
+  P=io.github.filbeq.fuelup.debug
+  adb shell am force-stop $P
+  adb shell "run-as $P mv files/data files/data.real"     # once; later: rm -rf files/data
+  adb shell "run-as $P sed -i '/name=\"tutorial\"/d' shared_prefs/settings.xml"
+  ```
+
+  With prices in the cache a missing key means "existing user" (no
+  tutorial): to see it again over a cache, set the key to `STARTED`. With the
+  test server (`delay=15`, `rate=400`) the download is still running when the
+  tutorial closes. Afterwards: `rm -rf files/data`, `mv files/data.real
+  files/data`. The tablet emulator needs the test URLs on `127.0.0.1` with
+  `adb reverse` (the debug network config allows plain HTTP to that host only;
+  `10.0.2.2` fails as "no connection").
+- Checked on the Redmi (22 Dec 2026): all pages light/dark app theme × light/
+  dark map style, IT/EN, 130% font, landscape; page 2 choices (GPL, Metano,
+  Gasolio · Servito) saved and shown on pages 3–5 and on the map; GPL chosen
+  during the download → map ranked for GPL; Skip on page 1 → Benzina · Self;
+  Skip, Start now before and after the data; Back through the pages and on
+  page 1; closed halfway after the data arrived; rotation and process death
+  keep the page; system dark mode switched mid-tutorial; swipes over the
+  components turn pages, taps on show-only ones change nothing (screenshots
+  compared, no keyboard); users with prices and no key: no tutorial; seen +
+  failed download: card only; screenrecord of a whole first run. Pixel Tablet
+  emulator: portrait, landscape, Skip → card in the wide layout → prices.
+  TalkBack: not yet (planned with the owner). uiautomator reports the bottom
+  row as `[0,0][0,0]` on the Redmi: it clips at 2254 px (MIUI's display
+  height without the navigation area); taps there work.
 
 ### Performance (measured)
 
