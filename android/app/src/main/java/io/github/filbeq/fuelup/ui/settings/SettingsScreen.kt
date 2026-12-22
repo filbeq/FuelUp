@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.filbeq.fuelup.R
 import io.github.filbeq.fuelup.data.AppSettings
+import io.github.filbeq.fuelup.data.AppVersion
 import io.github.filbeq.fuelup.data.DataOrigin
 import io.github.filbeq.fuelup.data.MapStyleMode
 import io.github.filbeq.fuelup.data.RefreshResult
@@ -62,10 +63,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-/** Theme, map style, language and "Update data now", plus the way to the tutorial and to About. */
+/** A new version of the app, theme, map style, language and "Update data now", plus the way to the tutorial and to About. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    /** A newer version of the app is out: the first row, until it is installed. */
+    newVersion: AppVersion?,
+    onOpenNewVersion: () -> Unit,
     settings: AppSettings,
     language: AppLanguage,
     onThemeChange: (ThemeMode) -> Unit,
@@ -103,6 +107,19 @@ fun SettingsScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).readableWidth()) {
+            newVersion?.let {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.update_title)) },
+                    supportingContent = { Text(stringResource(R.string.update_version, it.toString())) },
+                    leadingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
+                    modifier = Modifier.clickable(
+                        onClickLabel = stringResource(R.string.update_open_page),
+                        role = Role.Button,
+                        onClick = onOpenNewVersion,
+                    ),
+                )
+                HorizontalDivider()
+            }
             SectionTitle(R.string.settings_theme)
             SwitchRow(
                 label = R.string.settings_follow_system_theme,

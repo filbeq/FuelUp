@@ -240,4 +240,11 @@
     <string name="sheet_at_header">Solo intestazione</string>
     <string name="sheet_at_first">Primi distributori</string>
     <string name="sheet_at_all">Elenco intero</string>
+    <!-- Una nuova versione dell'app: l'avviso (titolo, versione, due pulsanti) e la riga nelle Impostazioni -->
+    <string name="update_title">Nuova versione disponibile</string>
+    <string name="action_download">Scarica</string>
+    <string name="action_not_now">Non ora</string>
+    <!-- TalkBack: "Tocca due volte per …" sulla riga -->
+    <string name="update_open_page">aprire la pagina della versione</string>
+    <string name="error_no_browser">Nessun browser installato</string>
 </resources>

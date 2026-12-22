@@ -110,6 +110,7 @@ import io.github.filbeq.fuelup.ui.theme.LocationColorDark
 import io.github.filbeq.fuelup.ui.theme.LocationColorLight
 import io.github.filbeq.fuelup.ui.theme.LocationHaloDark
 import io.github.filbeq.fuelup.ui.theme.LocationHaloLight
+import io.github.filbeq.fuelup.ui.update.mayShowUpdateNotice
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -162,6 +163,9 @@ fun MapScreen(
      * my-location button does. A counter, so a rotation doesn't repeat it.
      */
     nearMeRequest: Int = 0,
+    /** A notice about a new version waits for a quiet moment on the map; then [onShowUpdateNotice]. */
+    updateNoticeDue: Boolean = false,
+    onShowUpdateNotice: () -> Unit = {},
 ) {
     val provider = CurrentMapProvider
     val scope = rememberCoroutineScope()
@@ -410,6 +414,14 @@ fun MapScreen(
     // Results in a dropdown under the bar only where several fit above the
     // keyboard (tablets); landscape phones get the full-screen search, like portrait.
     val searchDocked = wide && isTallWindow()
+    val showNotice = updateNoticeDue &&
+        mayShowUpdateNotice(state, nearMe, covered, searchOpen, fuelPanelOpen, stationSelected = selectedStationId != null)
+    LaunchedEffect(showNotice) {
+        if (!showNotice) return@LaunchedEffect
+        // Not on the heels of what just closed; and near me, asked for by the tutorial, has opened by then.
+        delay(NOTICE_QUIET_MS)
+        onShowUpdateNotice()
+    }
     // Latest results, with the text they are for. Recomputed off the main thread on
     // every keystroke (the previous search is dropped), and when the fuel or data change.
     var searchResults by remember { mutableStateOf<Pair<String, SearchResults>?>(null) }
@@ -1085,6 +1097,9 @@ private val LIFT_CLEARANCE = 200.dp
 
 /** Rotation or tilt (degrees) from which the map counts as turned: the compass shows. */
 private const val TURNED_DEGREES = 0.5f
+
+/** How long the map must have been left alone (nothing open over it) before the update notice. */
+private const val NOTICE_QUIET_MS = 500L
 
 /** Longest wait for the sheet to stop moving before a camera move. */
 private const val SHEET_SETTLE_TIMEOUT_MS = 1_500L

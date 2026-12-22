@@ -12,12 +12,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -36,6 +39,11 @@ import io.github.filbeq.fuelup.ui.settings.SettingsScreen
 import io.github.filbeq.fuelup.ui.settings.SettingsViewModel
 import io.github.filbeq.fuelup.ui.tutorial.TutorialScreen
 import io.github.filbeq.fuelup.ui.tutorial.TutorialViewModel
+import io.github.filbeq.fuelup.ui.update.UpdateNotice
+import io.github.filbeq.fuelup.ui.update.UpdateViewModel
+import io.github.filbeq.fuelup.ui.update.openReleasePage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** The app's screens. The back stack is a list of these (Navigation 3). */
@@ -74,6 +82,7 @@ fun FuelUpApp(
     settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     nearMeViewModel: NearMeViewModel = viewModel(),
     tutorialViewModel: TutorialViewModel = viewModel(factory = TutorialViewModel.Factory),
+    updateViewModel: UpdateViewModel = viewModel(factory = UpdateViewModel.Factory),
 ) {
     val mapState by mapViewModel.state.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
@@ -81,6 +90,21 @@ fun FuelUpApp(
     var camera by rememberSaveable(stateSaver = MapCamera.Saver) { mutableStateOf(MapCamera.Italy) }
     var selectedStationId by rememberSaveable { mutableStateOf<Int?>(null) }
     val backStack = rememberNavBackStack(MapRoute)
+    val update by updateViewModel.state.collectAsStateWithLifecycle()
+    // In front for a moment: the start is over, whatever the prices do. Only
+    // then ask for a newer version (once a day) or show its notice.
+    var settled by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        val job = lifecycleScope.launch {
+            delay(UPDATE_CHECK_DELAY_MS)
+            settled = true
+            updateViewModel.checkIfDue()
+        }
+        onPauseOrDispose {
+            job.cancel()
+            settled = false
+        }
+    }
     // Once per fresh start (not after a rotation or a restored process): if the
     // location may already be used, open on the user's position. Never asks.
     val context = LocalContext.current
@@ -141,6 +165,8 @@ fun FuelUpApp(
             onRemoveFavorite = mapViewModel::removeFavorite,
             onReplaceFavorite = mapViewModel::replaceFavorite,
             nearMeRequest = nearMeRequest,
+            updateNoticeDue = settled && update.noticeDue,
+            onShowUpdateNotice = updateViewModel::showNotice,
         )
         NavDisplay(
             backStack = backStack,
@@ -149,7 +175,11 @@ fun FuelUpApp(
                 // Nothing to draw: the map is underneath.
                 entry<MapRoute> { }
                 entry<SettingsRoute> {
+                    // As it was when Settings opened: the row doesn't push the switches down under a finger.
+                    val newVersion = remember { update.available }
                     SettingsScreen(
+                        newVersion = newVersion,
+                        onOpenNewVersion = { newVersion?.let { openReleasePage(context, it) } },
                         settings = settings,
                         language = settingsViewModel.language(),
                         onThemeChange = settingsViewModel::setTheme,
@@ -193,7 +223,21 @@ fun FuelUpApp(
             }
         }
     }
+    val noticeVersion = update.available
+    if (update.noticeOpen && noticeVersion != null) {
+        UpdateNotice(
+            version = noticeVersion,
+            onDownload = {
+                updateViewModel.closeNotice()
+                openReleasePage(context, noticeVersion)
+            },
+            onNotNow = updateViewModel::closeNotice,
+        )
+    }
 }
+
+/** How long the app is in front before it looks for a newer version: past the start (stations drawn at ~2 s on the test phone). */
+private const val UPDATE_CHECK_DELAY_MS = 3_000L
 
 /**
  * Holds a phone in portrait while [locked] (the tutorial is open: its pages are

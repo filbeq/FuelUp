@@ -256,4 +256,12 @@
     <string name="sheet_at_header">Header only</string>
     <string name="sheet_at_first">First stations</string>
     <string name="sheet_at_all">Full list</string>
+    <!-- A newer version of the app: the notice (title, version, two buttons) and the row in Settings -->
+    <string name="update_title">New version available</string>
+    <string name="update_version" translatable="false">FuelUp %1$s</string>
+    <string name="action_download">Download</string>
+    <string name="action_not_now">Not now</string>
+    <!-- TalkBack: "Double tap to …" on the row -->
+    <string name="update_open_page">open the release page</string>
+    <string name="error_no_browser">No browser installed</string>
 </resources>
