@@ -269,8 +269,8 @@ system's Settings → Apps → FuelUp → Language.
 | Path (under `android/app/src/main/`) | What it does |
 |---|---|
 | `java/…/MainActivity.kt` | Entry point: initialises MapLibre, sets the theme |
-| `java/…/ui/FuelUpApp.kt` | Screens and back stack (Navigation 3: settings, About drawn over the map, which stays alive underneath); keeps the camera and the selected station |
-| `java/…/ui/settings/SettingsScreen.kt` | Theme, map style and language choices, "Update data now" with the data source; link to About |
+| `java/…/ui/FuelUpApp.kt` | Screens and back stack (Navigation 3: settings, About, the replayed tutorial drawn over the map, which stays alive underneath); keeps the camera and the selected station |
+| `java/…/ui/settings/SettingsScreen.kt` | Theme, map style and language choices, "Update data now" with the data source; links to the tutorial and About |
 | `java/…/ui/settings/SettingsViewModel.kt` | Saves theme/map style; applies theme and language through AppCompat |
 | `java/…/data/AppSettings.kt` | Theme and map-style settings and their SharedPreferences store |
 | `java/…/data/Tutorial.kt` | When the first-run tutorial shows (not yet / started / seen) and its store |
@@ -289,7 +289,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
 | `java/…/ui/map/MapViewModel.kt` | Loads the cache, then refreshes in the background |
 | `java/…/ui/map/DataStatusCard.kt` | The date pill: data date, "Loading…" at start-up, offline / error / update messages over saved prices |
-| `java/…/ui/tutorial/TutorialScreen.kt` | The first-run tutorial: six pages drawn with the app's own components; only the fuel panel (page 2) works |
+| `java/…/ui/tutorial/TutorialScreen.kt` | The tutorial (first run, and replayed from Settings): six pages drawn with the app's own components; only the fuel panel (page 2) works |
 | `java/…/ui/tutorial/DrawnMap.kt` | The invented town drawn under the tutorial's components, in the map style's colours |
 | `java/…/ui/tutorial/TutorialExamples.kt` | Example prices and the example station for the tutorial, per fuel |
 | `java/…/ui/tutorial/TutorialViewModel.kt` | Whether the app opens on the tutorial; started / seen |
@@ -616,7 +616,7 @@ row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
   (a third of the spare height), so titles stay at one height while swiping.
   Portrait and tablets: one column, at most 600 dp wide; a wide but short
   window: illustration left, text right. Phones (smallest width < 600 dp) are
-  held in portrait while the tutorial is open (`PortraitOnPhones`: released
+  held in portrait while the tutorial is open (`PortraitOnPhones` in `FuelUpApp`: released
   when it closes, kept across the recreation a rotation causes), so this
   is only for windows that ignore the lock (split screen); tablets turn
   freely (Android ignores orientation locks there from targetSdk 36 anyway). Each page
@@ -638,6 +638,28 @@ row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
   denial message). The launch fix (permission already granted at start) is
   separate and unchanged, so with the permission already granted "Inizia
   senza posizione" also opens on the user, list minimised, as any start.
+- **Replay** (issue #25): Settings → "Rivedi il tutorial" / "Replay the
+  tutorial" opens the same `TutorialScreen` (`replay = true`) as a back-stack
+  screen (`TutorialRoute`), not the overlay: with the overlay, Back on page 1
+  would have closed Settings underneath. Back on page 1, Skip and page 6's
+  "Chiudi" / "Close" return to Settings; "Show stations near me" leaves only
+  the map in the back stack and raises `nearMeRequest`, so the map asks for the
+  permission and explains a refusal. The `tutorial` key is never written.
+  `ui/BackStack.kt` ignores a second tap on a screen fading out (unit-tested).
+  A station sheet left expanded under Settings is lowered for near me. Opened
+  in landscape, Settings comes back at the top (it is laid out in portrait
+  first, which cuts the scroll position; accepted). Checked on the Redmi
+  (22 Dec 2026): every way out, double taps, page 2's choice, theme switch,
+  process death, 130% font, near me from both orientations with the permission
+  granted, accepted, refused once and for good; not on a tablet. To get the
+  permission dialog back on the Redmi: app info → Permessi app →
+  Geolocalizzazione → "Chiedi ogni volta" (clears `USER_FIXED`).
+- **Portrait lock**: it belongs to the activity and outlives a recreation, so
+  it is set from whether the tutorial is open, never put back to "what it was
+  before". Until 22 Dec 2026 a tutorial opened in landscape, or a theme change
+  while it was open, left the app stuck in portrait. To test it, check in
+  `logcat -b events` that the activity really was recreated
+  (`wm_relaunch_resume_activity`): MIUI resets `user_rotation` to 0.
 - **Near-me preview** (page 6, `NearMeIllustration`): drawn like the map's
   `UserLocationLayers` (circle 2.5 dp on a 5 dp half-transparent halo,
   accuracy disc 20% with 2 dp line on a 4 dp halo, 12 dp centre mark in an
@@ -1509,7 +1531,7 @@ restart from cache; every fuel and self/served, choice kept after restart;
 station sheet (expand, Navigate, "Also at this location"); search (town,
 station, brand); favourites (star, list, map star, kept after restart); near
 me (permission, radius, sort, opening on the position at the next start);
-Settings (theme, map style, language, Update data now); About; rotation and
+Settings (theme, map style, language, Update data now, replay the tutorial); About; rotation and
 side panel; compass; process death on Settings (Home, `adb shell am kill
 io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline

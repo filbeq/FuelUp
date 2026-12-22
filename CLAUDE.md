@@ -183,7 +183,7 @@ diesel only as HVO or another non-standard product were hidden.
   by current AndroidX). Open/build the `android/` folder, not the repo root.
 - Navigation (step 6b): Navigation 3 (`androidx.navigation3`). The back stack
   is a saved list of `@Serializable` screens (`MapRoute`, `SettingsRoute`,
-  `AboutRoute`) in `ui/FuelUpApp.kt`; system Back pops it. The map's ViewModel,
+  `AboutRoute`, `TutorialRoute`) in `ui/FuelUpApp.kt`; system Back pops it. The map's ViewModel,
   camera and selected station live above the navigation, so they survive other
   screens. The station sheet is part of the map screen and gets Back first.
 - Map kept alive (step 8.1): `MapScreen` is composed outside `NavDisplay`,
@@ -194,7 +194,8 @@ diesel only as HVO or another non-standard product were hidden.
   The MapView is **not** paused while covered: MapLibre draws only on change
   (CPU ~0% behind Settings), and pausing it flashed dark on Back after the app
   had been in the background (seen in a screen recording).
-- Settings (step 6b, controls 6c): gear button top right → Settings → About.
+- Settings (step 6b, controls 6c): gear button top right → Settings → About,
+  and "Rivedi il tutorial" (#25).
   Theme: switch "follow system theme" + "dark theme" (enabled only when the
   first is off); map style: "automatic map style" + "dark map", same pattern.
   Turning an automatic switch off keeps what is on screen (no flip). Language:
@@ -547,6 +548,11 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     station names/addresses stay as provided by MIMIT
 - Language: the in-app setting works on every Android version (AppCompat);
   on Android 13+ it is the same setting as the system per-app language picker.
+- Tutorial replay (issue #25): the same `TutorialScreen` with `replay = true`,
+  as a back-stack screen; never writes the `tutorial` key; page 6's text button
+  is "Chiudi" → Settings; near me goes to the map, which asks for the
+  permission. The portrait lock is set in `FuelUpApp` from whether the tutorial
+  is open, never restored from a remembered value.
 - First-run tutorial (issue #19, `ui/tutorial/`): six pages over
   the first download, an overlay in `FuelUpApp` (not a back-stack entry; Back
   = previous page, on page 1 leaves the app). Shown when key `tutorial` is
@@ -705,9 +711,9 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13, #25 (done: #15–#21);
+Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21, #25);
 0.4.1 (start-up and rendering performance, no new features): #14, #22;
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13, #25; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
@@ -739,6 +745,9 @@ ora", refusal, already granted, landscape panel) and TalkBack with the owner.
 list"); it also affected town searches on a fresh start and after near me, not
 only the first download. Checked on the phone with the test server (old and new
 build, same steps); wide layout in phone landscape only.
+#25 (2026-12-22): replay the tutorial from Settings; also fixed the app stuck
+in portrait after a tutorial opened in landscape or a theme change during it.
+Checked on the phone (DEVELOPMENT.md "First-run tutorial"); tablet not tried.
 
 ### Issue #4 (done 2026-10-23, in 0.3.0)
 
@@ -756,10 +765,9 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- "Refused once, the system will ask again" permission path is untested on a
-  device: on the test phone a single refusal was already final (USER_FIXED
-  flag left by earlier grant/revoke tests). The "refused for good" path and
-  its settings button are verified.
+- After a launch with the near-me list minimised, the first tap on the
+  my-location button frames the circle partly under the sheet; a second tap is
+  right (seen 2026-12-22, no issue yet).
 - Approximate vs precise choice in the Android 12+ permission dialog is
   untested (the only test phone runs Android 11).
 - The user's centre mark can hide a nearby cluster's "from" pill (by design:
