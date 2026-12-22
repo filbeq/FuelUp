@@ -30,7 +30,7 @@ fun signingValue(envName: String, propertyName: String): String? =
 
 val releaseStoreFile = signingValue("RELEASE_KEYSTORE_FILE", "storeFile")
 
-val appVersionName = "0.3.1" // bump for every release, see DEVELOPMENT.md "Releases"
+val appVersionName = "0.4.0" // bump for every release, see DEVELOPMENT.md "Releases"
 
 /**
  * The daily "is there a newer version?" question to GitHub (DEVELOPMENT.md
