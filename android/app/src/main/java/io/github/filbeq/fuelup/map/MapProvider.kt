@@ -5,6 +5,12 @@ import io.github.filbeq.fuelup.R
 import io.github.filbeq.fuelup.data.MapStyleMode
 import io.github.filbeq.fuelup.data.isDark
 
+/**
+ * Colours (ARGB) of a style's streets and buildings, for a map drawn by the
+ * app itself (the tutorial's illustrations), so it looks like the real one.
+ */
+data class SketchColors(val background: Int, val block: Int, val street: Int, val streetCasing: Int, val water: Int)
+
 /** One credit line required by a map provider, with the page it links to. */
 data class MapAttribution(@StringRes val label: Int, val url: String)
 
@@ -18,6 +24,9 @@ data class MapProvider(
      */
     val lightBackground: Int,
     val darkBackground: Int,
+    /** Streets and buildings of the two styles, for [sketchColors]. */
+    val lightSketch: SketchColors,
+    val darkSketch: SketchColors,
     /** A font the style's glyph server provides, for our own labels (cluster counts). */
     val labelFont: String,
     val attributions: List<MapAttribution>,
@@ -34,6 +43,10 @@ fun MapProvider.styleUrl(mode: MapStyleMode, darkTheme: Boolean): String = when 
 fun MapProvider.loadColor(mode: MapStyleMode, darkTheme: Boolean): Int =
     if (mode.isDark(darkTheme)) darkBackground else lightBackground
 
+/** Colours for a drawn map that looks like the style [styleUrl] picks. */
+fun MapProvider.sketchColors(mode: MapStyleMode, darkTheme: Boolean): SketchColors =
+    if (mode.isDark(darkTheme)) darkSketch else lightSketch
+
 /** OpenFreeMap: free vector tiles from OpenStreetMap data, no API key needed. */
 val OpenFreeMap = MapProvider(
     lightStyleUrl = "https://tiles.openfreemap.org/styles/liberty",
@@ -45,6 +58,25 @@ val OpenFreeMap = MapProvider(
     // since they show for ~100 ms at start-up before the map draws itself.
     lightBackground = 0xFFF8F4F0.toInt(),
     darkBackground = 0xFF45516E.toInt(),
+    // From the same layers: building, road_minor and its casing, water (liberty);
+    // building and highway_minor over the background, water (fiord, which has no
+    // minor casing: highway_major_casing). Parks and the orange major-road casing are
+    // left out on purpose: the drawn map sits next to the price colours.
+    lightSketch = SketchColors(
+        background = 0xFFF8F4F0.toInt(),
+        block = 0xFFDCD9D6.toInt(),
+        street = 0xFFFFFFFF.toInt(),
+        streetCasing = 0xFFCFCDCA.toInt(),
+        water = 0xFF9EBDFF.toInt(),
+    ),
+    darkSketch = SketchColors(
+        background = 0xFF45516E.toInt(),
+        block = 0xFF283052.toInt(),
+        street = 0xFF586589.toInt(),
+        streetCasing = 0xFF5A678C.toInt(),
+        // fiord's water (#38435C) all but vanishes at this size: a step lighter.
+        water = 0xFF4A5C85.toInt(),
+    ),
     labelFont = "Noto Sans Bold",
     attributions = listOf(
         MapAttribution(R.string.attribution_openfreemap, "https://openfreemap.org"),

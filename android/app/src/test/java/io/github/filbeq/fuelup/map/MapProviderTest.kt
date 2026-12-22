@@ -55,4 +55,17 @@ class MapProviderTest {
 
     private fun luma(argb: Int): Double =
         0.299 * (argb shr 16 and 0xFF) + 0.587 * (argb shr 8 and 0xFF) + 0.114 * (argb and 0xFF)
+
+    @Test
+    fun sketchColoursFollowTheLoadedStyle() {
+        // The tutorial's drawn map looks like the map the user will see.
+        for (mode in MapStyleMode.entries) {
+            for (darkTheme in listOf(false, true)) {
+                val expected = if (provider.styleUrl(mode, darkTheme) == provider.darkStyleUrl) provider.darkSketch else provider.lightSketch
+                assertEquals("$mode, darkTheme=$darkTheme", expected, provider.sketchColors(mode, darkTheme))
+            }
+        }
+        assertEquals(provider.lightBackground, provider.lightSketch.background)
+        assertEquals(provider.darkBackground, provider.darkSketch.background)
+    }
 }
