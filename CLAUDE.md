@@ -720,7 +720,8 @@ map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
 Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21, #25, #26);
-0.4.1 (start-up and rendering performance, no new features): #14, #22;
+0.4.1 (start-up and rendering performance, no new features): #14, #22, and
+#27 (TalkBack actions on the list handle);
 0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
@@ -782,7 +783,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 - TalkBack on the sheet's handle: position and double tap are read; the expand
   and collapse actions weren't found by the owner, so reaching the header
-  position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour").
+  position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.
 - 360 × 640 dp screen at 130% font: two stations cover the near-me circle until
   the list is dragged down (#26, DEVELOPMENT.md "Near me"; noted in #13).
 - Approximate vs precise choice in the Android 12+ permission dialog is
