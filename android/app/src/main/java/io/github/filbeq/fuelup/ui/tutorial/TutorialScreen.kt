@@ -413,7 +413,8 @@ private fun FavoritesIllustration(choice: FuelChoice) {
                     stringResource(R.string.tutorial_example),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                    // Silent like the card it labels: alone it says nothing.
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).clearAndSetSemantics {},
                 )
                 ShowOnly {
                     StationSheetHeader(
