@@ -122,16 +122,27 @@ fun TutorialScreen(
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
                 TutorialPage(index, choice, onChoiceChange, mapColors, onDone)
             }
+            // Back, dots, Next. The two sides share the spare width equally, so the
+            // dots stay centred whichever buttons show.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 24.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                PageDots(page)
-                // On the last page "Start now" is in the page itself.
-                if (!last) {
-                    Button(onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } }) {
-                        Text(stringResource(R.string.tutorial_next))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    // A visible way back: with TalkBack on, a swipe moves between items, not pages.
+                    if (page > 0) {
+                        TextButton(onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } }) {
+                            Text(stringResource(R.string.action_back))
+                        }
+                    }
+                }
+                PageDots(page, Modifier.padding(horizontal = 8.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    // On the last page "Start now" is in the page itself.
+                    if (!last) {
+                        Button(onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } }) {
+                            Text(stringResource(R.string.tutorial_next))
+                        }
                     }
                 }
             }
@@ -143,10 +154,10 @@ private const val PAGE_COUNT = 6
 
 /** Which page is shown: the current one larger and in the primary colour. Read as "Page 2 of 6". */
 @Composable
-private fun PageDots(page: Int) {
+private fun PageDots(page: Int, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.tutorial_page, page + 1, PAGE_COUNT)
     Row(
-        Modifier.clearAndSetSemantics {
+        modifier.clearAndSetSemantics {
             contentDescription = label
             // Heard when the page changes (Next, or a swipe).
             liveRegion = LiveRegionMode.Polite
