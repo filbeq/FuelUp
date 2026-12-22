@@ -2,6 +2,7 @@ package io.github.filbeq.fuelup.ui.tutorial
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,13 +23,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,8 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,43 +54,55 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.filbeq.fuelup.R
-import io.github.filbeq.fuelup.data.CompareGroup
 import io.github.filbeq.fuelup.data.FuelChoice
 import io.github.filbeq.fuelup.data.PriceClass
-import io.github.filbeq.fuelup.data.RankedPrice
 import io.github.filbeq.fuelup.data.RefreshPolicy
-import io.github.filbeq.fuelup.data.Station
+import io.github.filbeq.fuelup.map.SketchColors
+import io.github.filbeq.fuelup.map.StationIcons
 import io.github.filbeq.fuelup.ui.isTallWindow
 import io.github.filbeq.fuelup.ui.isWideWindow
 import io.github.filbeq.fuelup.ui.map.DataDatePill
 import io.github.filbeq.fuelup.ui.map.FuelChoiceButton
+import io.github.filbeq.fuelup.ui.map.FuelChoicePanel
 import io.github.filbeq.fuelup.ui.map.MapSearchBar
-import io.github.filbeq.fuelup.ui.map.PriceLegend
-import io.github.filbeq.fuelup.ui.map.StationRow
-import io.github.filbeq.fuelup.ui.map.formatDistance
-import io.github.filbeq.fuelup.ui.map.legendBandCents
 import io.github.filbeq.fuelup.ui.map.rememberDataDateClock
 import io.github.filbeq.fuelup.ui.readableWidth
+import io.github.filbeq.fuelup.ui.station.StationSheetHeader
+import io.github.filbeq.fuelup.ui.station.formatPriceNumber
 import io.github.filbeq.fuelup.ui.theme.floatingSurfaceColor
 import java.time.Instant
 import java.time.LocalTime
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * The first-run tutorial (issue #19): five pages, each with one part of the
- * app drawn by its own component ([ShowOnly]: nothing reacts to taps), so they
- * follow the theme and the language. The prices download underneath; nothing
+ * The first-run tutorial (issue #19): six pages, each with one part of the app
+ * drawn by its own component on a drawn stand-in of the map ([DrawnMap]), so
+ * they follow the theme, the map style and the language. Only the fuel panel
+ * on page 2 works ([onChoiceChange]: the choice is saved as if made on the
+ * map); everything else is [ShowOnly]. The prices download underneath; nothing
  * here shows it. Skip or "Start now" calls [onDone]. Back goes to the previous
  * page; on the first one it isn't handled, so it leaves the app (the tutorial
  * then shows again next time).
  *
- * [choice] is the saved fuel choice, shown on the fuel button and in the examples.
+ * [choice] is the saved fuel choice; [mapColors] are the colours of the map
+ * style the app will show.
  */
 @Composable
-fun TutorialScreen(choice: FuelChoice, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun TutorialScreen(
+    choice: FuelChoice,
+    onChoiceChange: (FuelChoice) -> Unit,
+    mapColors: SketchColors,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // Saved: the same page after a rotation or a process restart.
     val pagerState = rememberPagerState { PAGE_COUNT }
     val scope = rememberCoroutineScope()
@@ -104,7 +120,7 @@ fun TutorialScreen(choice: FuelChoice, onDone: () -> Unit, modifier: Modifier = 
                 }
             }
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
-                TutorialPage(index, choice, onDone)
+                TutorialPage(index, choice, onChoiceChange, mapColors, onDone)
             }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 24.dp, vertical = 12.dp),
@@ -123,9 +139,9 @@ fun TutorialScreen(choice: FuelChoice, onDone: () -> Unit, modifier: Modifier = 
     }
 }
 
-private const val PAGE_COUNT = 5
+private const val PAGE_COUNT = 6
 
-/** Which page is shown: the current one larger and in the primary colour. Read as "Page 2 of 5". */
+/** Which page is shown: the current one larger and in the primary colour. Read as "Page 2 of 6". */
 @Composable
 private fun PageDots(page: Int) {
     val label = stringResource(R.string.tutorial_page, page + 1, PAGE_COUNT)
@@ -157,22 +173,26 @@ private fun PageDots(page: Int) {
  * doesn't fit (large font, landscape).
  */
 @Composable
-private fun TutorialPage(page: Int, choice: FuelChoice, onDone: () -> Unit) {
+private fun TutorialPage(page: Int, choice: FuelChoice, onChoiceChange: (FuelChoice) -> Unit, mapColors: SketchColors, onDone: () -> Unit) {
     val (title, line) = when (page) {
-        0 -> R.string.tutorial_colors_title to R.string.tutorial_colors_line
+        0 -> R.string.tutorial_welcome_title to R.string.tutorial_welcome_line
         1 -> R.string.tutorial_fuel_title to R.string.tutorial_fuel_line
-        2 -> R.string.tutorial_date_title to R.string.tutorial_date_line
-        3 -> R.string.tutorial_search_title to null
+        2 -> R.string.tutorial_colors_title to R.string.tutorial_colors_line
+        3 -> R.string.tutorial_date_title to R.string.tutorial_date_line
+        4 -> R.string.tutorial_favorites_title to null
         else -> R.string.tutorial_ready_title to null
     }
     val twoColumns = isWideWindow() && !isTallWindow()
     val illustration = @Composable { modifier: Modifier ->
-        when (page) {
-            0 -> ColorsIllustration(choice, modifier)
-            1 -> FuelIllustration(choice, modifier)
-            2 -> DateIllustration(modifier)
-            3 -> SearchIllustration(choice, modifier)
-            else -> ReadyIllustration(modifier)
+        DrawnMap(mapColors, page, modifier) {
+            when (page) {
+                0 -> Logo()
+                1 -> FloatingCard { FuelChoicePanel(choice, onChoiceChange) }
+                2 -> ColorsIllustration(choice)
+                3 -> DateIllustration(choice)
+                4 -> FavoritesIllustration(choice)
+                else -> Unit // The map alone.
+            }
         }
     }
     val text = @Composable { modifier: Modifier ->
@@ -183,8 +203,9 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onDone: () -> Unit) {
         // The same illustration area on every page (larger only if its content needs
         // it), so the titles stay at one height while swiping.
         val area = if (twoColumns) maxHeight - 16.dp else minOf(maxHeight * 0.6f, MAX_ILLUSTRATION_HEIGHT)
-        // The same on every page too: the page sits about in the middle of tall windows.
-        val top = ((maxHeight - area - TEXT_HEIGHT) / 2).coerceAtLeast(0.dp)
+        // The same on every page too: a third of the spare height above, the rest
+        // below, so the page sits a little above the middle (the eye starts higher).
+        val top = ((maxHeight - area - TEXT_HEIGHT) / 3).coerceAtLeast(0.dp)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (twoColumns) {
                 Row(
@@ -197,11 +218,11 @@ private fun TutorialPage(page: Int, choice: FuelChoice, onDone: () -> Unit) {
                 }
             } else {
                 Column(
-                    fullHeight.readableWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp + top, bottom = 8.dp),
+                    fullHeight.readableWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp + top, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(32.dp),
                 ) {
                     illustration(Modifier.fillMaxWidth().heightIn(min = area))
-                    text(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                    text(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 }
             }
         }
@@ -244,21 +265,7 @@ private fun PageText(@StringRes title: Int, @StringRes line: Int?, centred: Bool
     }
 }
 
-/** Stands for the map: the components float over it as they do in the app. */
-@Composable
-private fun Stage(modifier: Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
-}
-
-/** A floating card like the fuel panel or the station sheet, on the [Stage]. */
+/** A floating card like the fuel panel or the station sheet, on the drawn map. */
 @Composable
 private fun FloatingCard(content: @Composable () -> Unit) {
     Surface(
@@ -267,105 +274,158 @@ private fun FloatingCard(content: @Composable () -> Unit) {
         shape = MaterialTheme.shapes.large,
         shadowElevation = 2.dp,
     ) {
-        Box(Modifier.padding(12.dp)) { content() }
+        // Narrow sides: the fuel panel and the sheet header need the width (large fonts).
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) { content() }
     }
 }
 
+/** The app's icon: the launcher's white pump on its blue, in a circle. */
 @Composable
-private fun ColorsIllustration(choice: FuelChoice, modifier: Modifier) {
-    Stage(modifier) {
-        FloatingCard {
-            ShowOnly {
-                PriceLegend(
-                    bandCents = legendBandCents(choice.fuel),
-                    classes = listOf(PriceClass.CHEAP, PriceClass.AVERAGE, PriceClass.EXPENSIVE),
-                )
+private fun Logo() {
+    Surface(shape = CircleShape, color = colorResource(R.color.brand), shadowElevation = 2.dp) {
+        Box(Modifier.size(LOGO_SIZE), contentAlignment = Alignment.Center) {
+            // The adaptive icon's layer is 108 dp, of which a launcher shows the middle 72.
+            Image(
+                painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(LOGO_SIZE * 1.5f),
+            )
+        }
+    }
+}
+
+private val LOGO_SIZE = 120.dp
+
+/** Three markers as the map draws them, with example prices of [choice] and their class in words. */
+@Composable
+private fun ColorsIllustration(choice: FuelChoice) {
+    val prices = TutorialExamples.pricesMilli(choice)
+    ShowOnly(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            // Not in a line, as on a map. Padding, not an offset: the row makes room for the lowest one.
+            listOf(
+                Triple(PriceClass.CHEAP, R.string.legend_cheap, 0.dp),
+                Triple(PriceClass.AVERAGE, R.string.legend_average, 36.dp),
+                Triple(PriceClass.EXPENSIVE, R.string.legend_expensive, 12.dp),
+            ).forEach { (priceClass, word, down) ->
+                Marker(priceClass, prices.getValue(priceClass), stringResource(word), Modifier.padding(top = down))
             }
         }
     }
 }
 
+/**
+ * A station marker and its price under it, like the map's (20 dp icon, 12 sp
+ * bold with a halo), then what its colour means.
+ */
 @Composable
-private fun FuelIllustration(choice: FuelChoice, modifier: Modifier) {
-    Stage(modifier) {
-        ShowOnly { FuelChoiceButton(choice = choice, onClick = {}) }
+private fun Marker(priceClass: PriceClass, priceMilli: Long, word: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current.density
+    val icon = remember(priceClass, density) { StationIcons.draw(priceClass, density).asImageBitmap() }
+    val price = formatPriceNumber(priceMilli, LocalConfiguration.current.locales[0])
+    val priceStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        HaloText(price, priceStyle)
+        HaloText(word, MaterialTheme.typography.titleSmall, Modifier.padding(top = 2.dp))
     }
 }
 
+/** Text with a halo in the surface colour, readable over the drawn map like the map's labels. */
 @Composable
-private fun DateIllustration(modifier: Modifier) {
+private fun HaloText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val halo = 1.5f * 2 * LocalDensity.current.density
+    Box(modifier) {
+        Text(text, style = style.copy(drawStyle = Stroke(width = halo)), color = MaterialTheme.colorScheme.surface)
+        Text(text, style = style, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/**
+ * The map's date pill, larger, with the fuel button beside it as on the map,
+ * dimmed: the pill is what the page is about.
+ */
+@Composable
+private fun DateIllustration(choice: FuelChoice) {
     val now = rememberDataDateClock()
     // An example: yesterday's prices, which is what the app normally shows.
     val pricesAt = remember(now) { yesterdayAtEight(now).atZone(RefreshPolicy.ITALY).toOffsetDateTime().toString() }
-    Stage(modifier) {
-        ShowOnly { DataDatePill(pricesAt = pricesAt, now = now) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SearchIllustration(choice: FuelChoice, modifier: Modifier) {
-    val now = rememberDataDateClock()
-    val locale = LocalConfiguration.current.locales[0]
-    val reported = remember(now) { yesterdayAtEight(now).epochSecond }
-    // Invented stations, both average (grey): the price colours belong to the first page.
-    val examples = listOf(
-        Triple(stringResource(R.string.tutorial_example_station_1), 1.2, 1_749L),
-        Triple(stringResource(R.string.tutorial_example_station_2), 3.4, 1_759L),
-    )
-    Stage(modifier) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ShowOnly(Modifier.fillMaxWidth()) {
-                MapSearchBar(rememberSearchBarState(), rememberTextFieldState(), Modifier.fillMaxWidth())
-            }
-            ShowOnly(Modifier.align(Alignment.End)) {
-                FloatingActionButton(onClick = {}) {
-                    Icon(painterResource(R.drawable.ic_my_location), contentDescription = null)
-                }
-            }
-            FloatingCard {
-                Column {
-                    Text(
-                        stringResource(R.string.tutorial_example),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp),
+    ShowOnly {
+        Enlarged(DATE_SCALE) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DataDatePill(pricesAt = pricesAt, now = now)
+                Box {
+                    FuelChoiceButton(choice = choice, onClick = {})
+                    // Its icons and text faded into its own surface; the button itself
+                    // stays solid (with alpha the map showed through it).
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .padding(horizontal = 8.dp) // The button's own margin.
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .background(floatingSurfaceColor().copy(alpha = DIMMED)),
                     )
-                    ShowOnly {
-                        Column {
-                            examples.forEachIndexed { index, (name, km, priceMilli) ->
-                                StationRow(
-                                    station = exampleStation(index, name),
-                                    brand = "",
-                                    price = RankedPrice(priceMilli, reported, CompareGroup.ROAD, PriceClass.AVERAGE, diffFromMedianMilli = 0.0),
-                                    choice = choice,
-                                    where = formatDistance(km, approximate = false, locale = locale),
-                                    now = now,
-                                    onClick = {},
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
     }
 }
 
+private const val DATE_SCALE = 1.25f
+/** How much of the fuel button's text and icons is covered by its surface colour. */
+private const val DIMMED = 0.5f
+
+/**
+ * Draws [content] at its own size times [scale], or smaller if it wouldn't fit
+ * the width (a long fuel name, large font), and takes the room it shows in.
+ */
 @Composable
-private fun ReadyIllustration(modifier: Modifier) {
-    // The app's pump, as on its icon.
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(112.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_local_gas_station),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(56.dp),
-            )
+private fun Enlarged(scale: Float, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        val placeable = measurables.first().measure(Constraints())
+        val fit = if (placeable.width == 0) scale else minOf(scale, constraints.maxWidth.toFloat() / placeable.width)
+        val width = (placeable.width * fit).roundToInt()
+        val height = (placeable.height * fit).roundToInt()
+        layout(width, height) {
+            // Scaled about its centre, so its middle goes to the middle of the room.
+            placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+                scaleX = fit
+                scaleY = fit
+            }
+        }
+    }
+}
+
+/** The search bar, and an invented station in the collapsed sheet, starred. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FavoritesIllustration(choice: FuelChoice) {
+    val now = rememberDataDateClock()
+    val name = stringResource(R.string.tutorial_example_station)
+    val (details, ranked) = remember(name, choice, now) { TutorialExamples.station(name, choice, yesterdayAtEight(now)) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        ShowOnly(Modifier.fillMaxWidth()) {
+            MapSearchBar(rememberSearchBarState(), rememberTextFieldState(), Modifier.fillMaxWidth())
+        }
+        FloatingCard {
+            Column {
+                Text(
+                    stringResource(R.string.tutorial_example),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                )
+                ShowOnly {
+                    StationSheetHeader(
+                        details = details,
+                        choice = choice,
+                        ranked = ranked,
+                        onOpenStation = {},
+                        favorite = true,
+                        onToggleFavorite = {},
+                    )
+                }
+            }
         }
     }
 }
@@ -393,16 +453,3 @@ private fun ShowOnly(modifier: Modifier = Modifier, content: @Composable () -> U
 /** 08:00 Italian time yesterday: when the example prices were in force. */
 private fun yesterdayAtEight(now: Instant): Instant =
     now.atZone(RefreshPolicy.ITALY).toLocalDate().minusDays(1).atTime(LocalTime.of(8, 0)).atZone(RefreshPolicy.ITALY).toInstant()
-
-private fun exampleStation(index: Int, name: String) = Station(
-    id = -1 - index,
-    name = name,
-    brand = 0,
-    motorway = 0,
-    address = "",
-    municipality = "",
-    province = "",
-    lat = 0.0,
-    lon = 0.0,
-    prices = emptyList(),
-)

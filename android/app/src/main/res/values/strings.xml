@@ -231,16 +231,17 @@
     <string name="tutorial_next">Next</string>
     <string name="tutorial_start">Start now</string>
     <string name="tutorial_page">Page %1$d of %2$d</string>
+    <string name="tutorial_welcome_title">Welcome to FuelUp</string>
+    <string name="tutorial_welcome_line">Fuel prices, on the map.</string>
     <string name="tutorial_colors_title">Green is cheap, red isn\'t</string>
     <string name="tutorial_colors_line">Compared with nearby stations.</string>
     <string name="tutorial_fuel_title">Your fuel</string>
-    <string name="tutorial_fuel_line">Tap to change it.</string>
-    <string name="tutorial_date_title">Yesterday\'s prices</string>
-    <string name="tutorial_date_line">They may have changed at the pump.</string>
-    <string name="tutorial_search_title">Search, or look around you</string>
+    <string name="tutorial_fuel_line">Pick the one you use.</string>
+    <string name="tutorial_date_title">Yesterday\'s prices at 8:00</string>
+    <string name="tutorial_date_line">They update by themselves every day.</string>
+    <string name="tutorial_favorites_title">Search and save favourites</string>
     <string name="tutorial_ready_title">Ready?</string>
-    <!-- Over the invented stations of the search page, so they aren't taken for real ones; their names are Italian street names in every language -->
+    <!-- Over the invented station of the favourites page, so it isn't taken for a real one; its name is an Italian street name in every language -->
     <string name="tutorial_example">Example</string>
-    <string name="tutorial_example_station_1" translatable="false">Via Roma</string>
-    <string name="tutorial_example_station_2" translatable="false">Viale Europa</string>
+    <string name="tutorial_example_station" translatable="false">Via Roma</string>
 </resources>

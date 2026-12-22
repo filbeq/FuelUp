@@ -218,13 +218,15 @@
     <string name="tutorial_next">Avanti</string>
     <string name="tutorial_start">Inizia ora</string>
     <string name="tutorial_page">Pagina %1$d di %2$d</string>
+    <string name="tutorial_welcome_title">Benvenuto in FuelUp</string>
+    <string name="tutorial_welcome_line">I prezzi dei carburanti, sulla mappa.</string>
     <string name="tutorial_colors_title">Verde conviene, rosso no</string>
     <string name="tutorial_colors_line">Rispetto ai distributori vicini.</string>
     <string name="tutorial_fuel_title">Il tuo carburante</string>
-    <string name="tutorial_fuel_line">Tocca per cambiarlo.</string>
-    <string name="tutorial_date_title">Prezzi di ieri</string>
-    <string name="tutorial_date_line">Alla pompa possono essere cambiati.</string>
-    <string name="tutorial_search_title">Cerca o guarda vicino a te</string>
+    <string name="tutorial_fuel_line">Scegli quello che usi.</string>
+    <string name="tutorial_date_title">Prezzi di ieri alle 8:00</string>
+    <string name="tutorial_date_line">Si aggiornano da soli ogni giorno.</string>
+    <string name="tutorial_favorites_title">Cerca e salva i preferiti</string>
     <string name="tutorial_ready_title">Pronto?</string>
     <string name="tutorial_example">Esempio</string>
 </resources>

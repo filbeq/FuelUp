@@ -2,6 +2,7 @@ package io.github.filbeq.fuelup.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +18,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.github.filbeq.fuelup.map.CurrentMapProvider
 import io.github.filbeq.fuelup.map.MapCamera
+import io.github.filbeq.fuelup.map.sketchColors
 import io.github.filbeq.fuelup.ui.about.AboutScreen
 import io.github.filbeq.fuelup.ui.map.DataStatus
 import io.github.filbeq.fuelup.ui.map.MapScreen
@@ -147,6 +150,9 @@ fun FuelUpApp(
         if (tutorialOpen) {
             TutorialScreen(
                 choice = mapState.choice,
+                // Saved and used as if chosen on the map.
+                onChoiceChange = mapViewModel::setChoice,
+                mapColors = CurrentMapProvider.sketchColors(settings.mapStyle, darkTheme = isSystemInDarkTheme()),
                 onDone = {
                     tutorialViewModel.finish()
                     tutorialOpen = false
