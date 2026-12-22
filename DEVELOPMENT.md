@@ -421,9 +421,9 @@ request could run code on the machine).
 "Prezzi di ieri" / "Yesterday's prices" when the data is yesterday's (the newest
 MIMIT publishes), else the short weekday and date ("Prezzi di mar 06/10" /
 "Prices of Tue, Oct 6"). No time: it is always 08:00, which About explains.
-Short weekday so that in portrait the pill and the widest fuel button
-stay on one row at 100% font (checked on the phone with a Wednesday; with the
-full weekday the fuel button dropped to its own row). "Update data now" in Settings uses the same
+Short weekday so that in portrait the pill's texts stay on one line
+beside the widest fuel button on a ~393 dp phone at 100% font (checked on the
+phone with a Wednesday). "Update data now" in Settings uses the same
 words ("Già aggiornato (prezzi di ieri)", `ui/map/DataDateText.kt`). Between midnight and the morning publication the day
 before yesterday is still the newest, so it gets no warning. Only data older
 than what should exist by now adds a neutral second line, "Nuovi prezzi in
@@ -435,15 +435,36 @@ both clock changes. About says that MIMIT publishes each morning the prices in
 force at 08:00 on the previous day. To see the other states on a phone, shift
 `Instant.now()` in `DataStatusCard.kt` for a test build (don't commit it).
 
-**Every pill text must fit beside the fuel button** (issue #11). In portrait
-the pill and the fuel button share a row only if both fit
-(`MapTopControls`); otherwise the button drops to a row of its own, and jumps
-back when the text changes. Measured on the Redmi (1080 px, density 2.75,
-Roboto, 100% font, 12 Dec 2026): the widest fuel button is "Benzina ·
-Servito" (537 px with its margins; "Gasolio · Servito" 529 px), so the pill's
-content may be 433 px wide (English, "Diesel · Served": 468 px), 367 px for a
-text next to the spinner (English 402 px). The texts, in px (Italian /
-English):
+**The pill wraps beside the fuel button** (issue #13, `MapTopControls`). In
+portrait a long pill text takes more lines inside the pill; the button doesn't
+move when the text changes. The button goes under the pill only when the room
+left beside it is under a minimum: **6.8 × the pill's title size + 40 dp**
+(margins and padding), 135 dp at 100% font and 168 dp at 130%. So its place
+depends on the screen width, the font scale and the chosen fuel, never on the
+text.
+
+- The minimum is the longest word that can't be broken, "Caricamento…": 6.5
+  title sizes in the Redmi's Roboto, 6.6 in Android 16's. It is counted in
+  text sizes because `sp` values don't scale alike: at 130% Compose draws 14 sp
+  as 18.8 dp (non-linear scaling, on Android 11 too). At 6.5 the Redmi at 130%
+  would keep "· Servito" beside, but the word would break with a wider Roboto.
+- The minimum doesn't count the spinner. The date and spinner are in a
+  `FlowRow`, so the spinner goes under a date that leaves it no room (in a `Row`
+  it would get no width). A wrapped date takes the whole width, so the spinner
+  then has a line of its own.
+- The first-run card has its own rule (below).
+
+Width of the fuel button with its margins, measured on the Redmi (1080 px,
+density 2.75, 22 Dec 2026), in px (Italian / English):
+
+| Font | Petrol served | Diesel served | Petrol self | Diesel self | Methane | LPG | LNG |
+|---|---|---|---|---|---|---|---|
+| 100% | 534 / 495 | 529 / 499 | 479 / 444 | 474 / 448 | 376 / 395 | 316 / 316 | 319 / 319 |
+| 130% | 632 / 583 | 623 / 586 | 560 / 514 | 551 / 517 | 421 / 447 | 342 / 342 | 345 / 345 |
+
+The pill's text has the screen width less the button and 110 px (40 dp). At
+100% on the Redmi that is at least 436 px (Italian) or 471 px (English), 370 /
+405 px next to the spinner. The texts at 100% font:
 
 | State | Text | Width |
 |---|---|---|
@@ -454,22 +475,54 @@ English):
 | Late | "Nuovi prezzi in ritardo" / "Update delayed" | 398 / 276 |
 | Longest date | "Prezzi di dom 01/01" / "Prices of Mon, May 10" | 350 / 394, also with the refresh spinner |
 
-Widths were computed with the phone's Roboto (`/system/fonts`) and
-the Material 3 type styles, calibrated on screen ("Prezzi di ieri" 212 px,
-"Gasolio · Servito" 286 px, "Caricamento…" pill 6 px narrower than computed),
-and checked with screenshots for "Caricamento…" and "Prezzi di ieri". A new
-or reworded pill text needs the same check. Without prices, the download and
-its errors are in the first-run card instead (below), which has no such limit.
+Those widths were computed with the phone's Roboto (`/system/fonts`) and the
+Material 3 type styles, calibrated on screen. A new or reworded pill text needs
+its longest word checked against the minimum.
 
-**On a 360 dp wide phone** (100% font; the Redmi is ~393 dp) the same widths
-leave less room (computed, not fixed): with "Benzina/Gasolio · Servito" the
-button drops below the pill for "Offline: prezzi
-salvati", "Verifica non riuscita", "Nuovi prezzi in ritardo" (also with
-Benzina · Self), "Prezzi di dom 01/01"-style dates (Benzina · Servito; with
-the refresh spinner beside them, every petrol/diesel label). In English
-dates next to the spinner (every petrol/diesel label), and "Prices of Mon, May 10"-style dates (Served labels). Fit there:
-"Caricamento…" / "Loading…", "Prezzi di ieri" / "Yesterday's prices" (without
-the spinner), "Aggiorna l'app", and everything next to Metano/GPL/GNL.
+**What wraps.** "Date" is the long form, "Prezzi di dom 20/12" / "Prices of
+Mon, May 30"; "late" is the second line. Cells not named stay on one line;
+wrapped texts take two lines. 360 and 393 dp are screen widths.
+
+| Screen, font, fuel | Italiano | English |
+|---|---|---|
+| 393, 100%, any | nothing | nothing |
+| 360, 100%, served | date, late, offline, check failed | date; Diesel also "Yesterday's prices" + spinner |
+| 360, 100%, self | date + spinner | date + spinner |
+| 393, 130%, served | **button under**, nothing | "Yesterday's prices", date, offline, check failed |
+| 393, 130%, self | date, late, offline, check failed | date, offline, check failed; "Yesterday's prices" + spinner |
+| 360, 130%, served | **button under**, nothing | **button under**, nothing |
+| 360, 130%, self | **button under**, nothing | "Yesterday's prices", date, offline, check failed |
+| 360, 130%, Methane | date, late, offline, check failed | date, offline, check failed; "Yesterday's prices" + spinner |
+| 360, 130%, LPG / LNG | date + spinner | date + spinner |
+| 393, 130%, Methane | nothing | date (2 px short: may fit) |
+| 393, 130%, LPG / LNG | nothing | nothing |
+
+"+ spinner" means the date fits but the spinner goes under it. The pill is
+tallest while refreshing late data: date (2 lines), spinner, "late" (2 lines).
+At 360 dp that is about 116 dp at 100% with a served fuel (96 dp without the
+spinner), and about 145 dp at 130% with Methane (124 dp without).
+
+The top controls' height is the camera's top inset. The map doesn't move when
+the pill grows: framings read the height when they are asked for. The one
+exception is the few seconds after a rotation or theme change, while the
+selected station is being kept in view (see "Wide screens").
+
+Checked on 22 Dec 2026 with the test server:
+- Emulator at 360 × 640 dp (API 36). Italian "Benzina · Servito" at 100%:
+  yesterday, long date, spinner, late, late + spinner, offline, check failed,
+  update required. Then 130% (both petrol modes under, Metano beside), English
+  dark at 100% and 130%, and the wide layout at 640 × 360 and 1280 × 800.
+  Screenshots before and after a pill change: identical below the controls.
+- Redmi (393 dp): at 100% the search bar, pill and fuel button are
+  pixel-identical to the build before; at 130% "Benzina · Servito" (late, with
+  spinner, yesterday, a start-up recording with "Caricamento…"), "Gasolio ·
+  Servito" and "Benzina · Self".
+
+In the table, these were seen on screen: 360 dp at 100% Italian served (all
+four texts) and English served dates; 360 dp at 130% the buttons under, the
+Methane date and "late", English self dates; 393 dp Italian at 130% served,
+and self date and "late". The other cells are computed from the measured
+widths, among them all of 393 dp English at 130%.
 
 **First-run progress** (issue #19, `ui/map/FirstRunCard.kt`). When there are
 no prices on the phone (first start, or a cache that can't be read) and the
@@ -1292,7 +1345,8 @@ bar. Settings and About keep their own top bar with Back.
   (right) on the second. Wide windows: one row (bar aligned with the side
   panel, gear, pill centred in the rest, fuel button at the right end); if the
   pill and the fuel button don't fit there, they move to a second row on the
-  right. Measured, so longer labels (e.g. "Benzina · Servito") fall back by themselves.
+  right. In portrait a long pill text wraps beside the fuel button, which goes
+  under the pill only with large text on a narrow phone (see "Station data").
 - **Compass:** MapLibre's own compass is turned off (it sat under the search
   bar). While the map is rotated or tilted, a small round button with a needle
   appears above the my-location button and moves with it; tapping it turns

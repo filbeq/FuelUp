@@ -498,10 +498,13 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   newest possible data
   (the day before yesterday until the morning publication); a neutral second
   line "Nuovi prezzi in ritardo" / "Update delayed" only when older than
-  expected, with the freshness alarm's 14:00 deadline. Every pill text must
-  fit one portrait row beside the widest fuel button ("Benzina · Servito",
-  8 px wider than "Gasolio · Servito") at 100% font, or the button drops to
-  its own row (issue #11): start-up "Caricamento…" (status `ReadingCache`:
+  expected, with the freshness alarm's 14:00 deadline. A long pill text
+  wraps beside the fuel button (#13); the button goes under the pill only when
+  the room left is under 6.8 × the title size + 40 dp ("Caricamento…", the
+  longest word, takes 6.5–6.6), so it never moves with the text: on 360 dp
+  phones at 130% font (petrol/diesel, except English Self) and on the Redmi at
+  130% with "· Servito". The date/spinner is a `FlowRow` (in a `Row` a wrapped
+  date left the spinner no width). Texts stay short (#11): start-up "Caricamento…" (status `ReadingCache`:
   reading the cache, never "Download"), short errors over saved prices
   ("Verifica non riuscita", "Aggiorna l'app"; Settings → Data keeps the long
   update-required sentence and explains a failed automatic check in full).
@@ -510,8 +513,9 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   two files as one percentage), "Preparazione prezzi…", errors with Retry
   under them; beside the fuel button, which goes under it below 180 dp
   (DEVELOPMENT.md "First-run progress"; test server `rate=`).
-  On 360 dp phones several texts still wrap (list in DEVELOPMENT.md). Limits and how they were measured:
-  DEVELOPMENT.md "Data date label". Re-evaluated at midnight, 14:00 and on
+  What wraps, per width and font, and how it was measured: DEVELOPMENT.md
+  "Station data" (Compose draws 14 sp as 18.8 dp at 130%: check widths on a
+  device, not by scaling). Re-evaluated at midnight, 14:00 and on
   resume. About explains MIMIT publishes the previous day's 08:00 prices each
   morning. Settings' "Update data now" results use the same words
   (`ui/map/DataDateText.kt`, "Già aggiornato (prezzi di ieri)").
@@ -719,14 +723,17 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7, #13 (done: #15–#21, #25, #26);
+Milestones (open issues): 0.4.0: #7 (done: #13, #15–#21, #25, #26);
 0.4.1 (start-up and rendering performance, no new features): #14, #22, and
 #27 (TalkBack actions on the list handle);
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7, #13; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
-Done for 0.4.0: #18 (2026-12-14), MIMIT as fallback when the published copy
+Done for 0.4.0: #13 (2026-12-22): the date pill wraps beside the fuel button
+(see "Data"); checked on the phone (100% unchanged, 130%) and the emulator at
+360 × 640 dp with the test server; some cells computed only (DEVELOPMENT.md).
+#18 (2026-12-14), MIMIT as fallback when the published copy
 fails, and no more crash on an impossible data date. Checked on the phone with
 the test server (each failure, and the real MIMIT over Wi-Fi). #17
 (2026-12-15): see "Automatic camera moves"; checked on the phone with a delayed
@@ -785,7 +792,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
   and collapse actions weren't found by the owner, so reaching the header
   position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.
 - 360 × 640 dp screen at 130% font: two stations cover the near-me circle until
-  the list is dragged down (#26, DEVELOPMENT.md "Near me"; noted in #13).
+  the list is dragged down (#26, DEVELOPMENT.md "Near me"; accepted).
 - Approximate vs precise choice in the Android 12+ permission dialog is
   untested (the only test phone runs Android 11).
 - The user's centre mark can hide a nearby cluster's "from" pill (by design:
