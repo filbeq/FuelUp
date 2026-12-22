@@ -55,8 +55,8 @@ prices in force at 08:00 on the previous day. The data is updated once a day and
 ## Privacy
 
 FuelUp has no accounts, ads, analytics or tracking, and collects no personal
-data. It only downloads the daily price file (from GitHub Pages) and the map
-tiles (from OpenFreeMap).
+data. It only downloads the daily prices (from the Ministry, or from FuelUp's
+own copy of them on GitHub Pages) and the map tiles (from OpenFreeMap).
 
 - **Location** is used only when you tap the location button, or at launch if
   you already allowed it; only while the app is open, and only on your phone:
