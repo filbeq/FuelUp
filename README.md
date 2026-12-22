@@ -38,8 +38,9 @@ It needs Android 8 or newer.
    file manager) to **install unknown apps**: tap **Settings**, turn on
    **Allow from this source**, go back and tap **Install**. If Google Play
    Protect warns about an unknown app, choose **Install anyway**.
-3. To update, install the new version's APK the same way: your favourites and
-   settings are kept.
+3. The app tells you when a new version is out, with a link to its page here.
+   To update, install its APK the same way: your favourites and settings are
+   kept.
 
 A future Play Store version will keep the name FuelUp. Whether it can update a
 copy installed from GitHub, keeping your favourites, will be said here when it
@@ -56,7 +57,9 @@ prices in force at 08:00 on the previous day. The data is updated once a day and
 
 FuelUp has no accounts, ads, analytics or tracking, and collects no personal
 data. It only downloads the daily prices (from the Ministry, or from FuelUp's
-own copy of them on GitHub Pages) and the map tiles (from OpenFreeMap).
+own copy of them on GitHub Pages) and the map tiles (from OpenFreeMap), and asks
+GitHub once a day, while it is open, whether a newer version is out. It sends
+nothing about you; as with any website, these servers see your IP address.
 
 - **Location** is used only when you tap the location button, or at launch if
   you already allowed it; only while the app is open, and only on your phone:

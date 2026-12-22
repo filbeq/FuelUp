@@ -296,6 +296,9 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/ui/tutorial/DrawnMap.kt` | The invented town drawn under the tutorial's components, in the map style's colours |
 | `java/…/ui/tutorial/TutorialExamples.kt` | Example prices and the example station for the tutorial, per fuel |
 | `java/…/ui/tutorial/TutorialViewModel.kt` | Whether the app opens on the tutorial; started / seen |
+| `java/…/data/AppUpdate.kt` | Newer versions of the app: version comparison, which GitHub release counts, the once-a-day rule, what is saved |
+| `java/…/ui/update/UpdateViewModel.kt` | Runs that check and remembers which version had its notice |
+| `java/…/ui/update/UpdateNotice.kt` | The "New version available" dialog, when it may show, opening the release page |
 | `java/…/ui/map/FirstRunCard.kt` | The first download (no prices on the phone): percentage and bar, "Preparing prices…", error + Retry |
 | `java/…/data/DownloadProgress.kt` | One whole percentage over one or two files being downloaded |
 | `java/…/data/DataDateLabel.kt` | How the data date reads ("yesterday", or weekday and date) and when it counts as late |
@@ -611,7 +614,80 @@ doesn't cut this build off (`adb reverse` goes over USB): remove the reverse
 instead, or use a plain debug build for a real offline test. Without `-PmimitUrl` the app
 uses the real MIMIT. The server prints every request, so a file downloaded twice
 shows. When done: `adb reverse --remove tcp:8099` and a plain
-`./gradlew :app:installDebug`.
+`./gradlew :app:installDebug`. The server also plays GitHub's list of releases
+("Update notice" below).
+
+### Update notice
+
+Issue #7: the app tells the user when a newer version is on GitHub. Rules in
+`data/AppUpdate.kt` and `ui/update/`, all unit-tested.
+
+- **When it asks**: 3 s after the app comes to the front (`FuelUpApp`), once per
+  calendar day in Italy. Not every 24 hours: opening the app a little earlier
+  each morning would skip days. It looks at nothing about the prices, so it
+  also runs when they are current or can't be downloaded.
+- **When the day counts as done** (key `updateCheckedOn`): GitHub answered,
+  whatever it said (the list, 403/429, 5xx, unreadable text). No answer
+  (offline, timeout, cut connection): it asks again the next time the app comes
+  to the front. A failure shows nothing and keeps the version found before.
+- **Limit**: 60 anonymous requests an hour per IP address, shared by everyone
+  behind it (mobile networks). Used up: the news comes a day later. An ETag
+  doesn't help, a 304 uses the quota too without a login (measured 22 Dec
+  2026); a token would be a secret in the APK.
+- **Which release**: `/releases?per_page=10`, not `/releases/latest`, which
+  skips pre-releases (404 while every version is 0.x). Ignored: drafts, tags
+  other than `vX.Y.Z`, no uploaded `.apk`, a page that isn't exactly
+  `github.com/filbeq/FuelUp/releases/tag/<tag>`. The highest version wins
+  (GitHub documents no order). Only the version is saved (`updateVersion`) and
+  the link is rebuilt from it: no address from the network is ever opened.
+- **Notice**: a Material dialog. A card would take room on the map: at the top it
+  changes the height the near-me circle is framed under, at the bottom it
+  meets the list or the side panel. Once per version, counted when it appears
+  (`updateNoticeShown`), and only for a version above the last one shown, so a
+  withdrawn release brings no old notice back. Back is "Not now"; a tap beside
+  it does nothing (a tap meant for the map would lose the only notice).
+- **It waits** (`mayShowUpdateNotice`) while the tutorial, Settings or About is
+  on top, the first download is running, the search, the fuel panel or a
+  station is open, or near me is locating or explains a problem. **Errors don't
+  hold it back**: "No connection" on a first run, a failed refresh and "Update
+  the app" are when an update may be the cure.
+- **Settings**: first row while a newer version is known, also after "Download"
+  or before the notice. Read when Settings opens, so it never pushes the
+  switches down under a finger.
+- **Play Store**: build with `-PupdateCheck=false`: no request, dialog or row.
+  Checked on the release APK: `api.github.com` is no longer in it.
+
+**Testing.** Off in FuelUp Dev (debug and measure), since the link leads to the
+release app. `-PreleasesUrl=` turns it on; `-PinstalledVersion=0.3.0` is the
+version it compares with (nothing else changes). From `android/`:
+
+```bash
+# test server: add to the two addresses of "Testing failed downloads"
+./gradlew :app:installDebug -PreleasesUrl=http://127.0.0.1:8099/releases …
+curl 'http://127.0.0.1:8099/set?release=0.11.0&releases=ok'   # or draft, noapk, badlink, badjson, 403, 500, silent
+# the real GitHub, without the PC (the measure build too: it allows no plain HTTP)
+./gradlew :app:installDebug -PinstalledVersion=0.3.0 \
+  "-PreleasesUrl=https://api.github.com/repos/filbeq/FuelUp/releases?per_page=10"
+# see the notice again
+P=io.github.filbeq.fuelup.debug; adb shell am force-stop $P
+adb shell "run-as $P sed -i '/name=\"update/d' shared_prefs/settings.xml"
+```
+
+The page of an invented version is GitHub's 404: only its address is checked.
+
+Checked on the Redmi (22 Dec 2026): light, dark, 130% font, landscape, English;
+rotation and system theme change with the notice open; Back, "Not now", tap
+beside it; over a failed first download (then Retry: fails, then downloads),
+over a failed refresh (then "Update data now" works), over "Update the app"; waits
+for the tutorial, first download, search, Settings, fuel panel, station; one
+request a day for each server mode, two for two tries without an answer;
+0.11.0 noticed after 0.10.0; row gone with `installedVersion=0.10.0`.
+Screen recording: circle, list and controls stay where they are. Measure build
+with the real API: finds 0.3.1 and opens its page. Start-up, measure build,
+2 × 8 starts each: stations drawn at 2.13 / 2.20 s (median) without the change,
+2.13 / 2.25 s with it: within the noise.
+Not checked: TalkBack; Android 12+; a real 403; a published release noticing the
+next one (possible only after the version following 0.4.0).
 
 ### First-run tutorial
 
@@ -1651,7 +1727,8 @@ restart from cache; every fuel and self/served, choice kept after restart;
 station sheet (expand, Navigate, "Also at this location"); search (town,
 station, brand); favourites (star, list, map star, kept after restart); near
 me (permission, radius, sort, opening on the position at the next start);
-Settings (theme, map style, language, Update data now, replay the tutorial); About; rotation and
+Settings (theme, map style, language, Update data now, replay the tutorial); after
+a new release, the update notice on the version before it; About; rotation and
 side panel; compass; process death on Settings (Home, `adb shell am kill
 io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline

@@ -394,8 +394,22 @@ diesel only as HVO or another non-standard product were hidden.
   create` (pre-release while 0.x) with APK + R8 mapping; manual run = dry run
   (artifact only). Secrets: `RELEASE_KEYSTORE_BASE64`,
   `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`. Details and the release
-  test checklist: DEVELOPMENT.md "Releases". No in-app update check (would
-  contact GitHub; must be off in a Play build): maybe later.
+  test checklist: DEVELOPMENT.md "Releases".
+- Update notice (issue #7, `data/AppUpdate.kt`, `ui/update/`): 3 s after the app
+  comes to the front, at most once per Italian calendar day, it reads GitHub's
+  list of releases (not `/releases/latest`: that skips pre-releases);
+  independent of prices, MIMIT and the publish workflow. Any answer, also an
+  error or the shared-IP limit (60/hour, no token, ETag useless), counts as
+  today's check; no answer doesn't. Every failure is silent. Counted: tag
+  `vX.Y.Z`, uploaded APK, page in this repo, higher than installed. Only the version
+  is saved, the link is rebuilt from it. Notice: Material dialog, once per version
+  (counted when it appears), "Scarica" opens the release page (never a download or
+  install in the app). It waits for the tutorial and the first download, and
+  while search, fuel panel, a station, a near-me message or another screen is
+  open; **errors never hold it back** (owner's decision: when prices fail, the
+  update may be the cure). Row at the top of Settings until updated. FuelUp
+  Dev and measure: off unless `-PreleasesUrl=`. A Play Store build must use
+  `-PupdateCheck=false`.
 - Theme: fixed FuelUp light/dark palette, light or dark per the Theme setting
   (system default unless chosen in Settings); no dynamic colour.
   The window theme sets `android:forceDarkAllowed="false"` (issue #5): MIUI's
@@ -723,14 +737,17 @@ data), permission request (already granted), compass (adb can't rotate the
 map). Offline start was tested with mobile data off (Wi-Fi was already off),
 not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
 
-Milestones (open issues): 0.4.0: #7 (done: #13, #15–#21, #25, #26);
+Milestones (open issues): 0.4.0: none (done: #7, #13, #15–#21, #25, #26);
 0.4.1 (start-up and rendering performance, no new features): #14, #22, and
 #27 (TalkBack actions on the list handle);
-0.5.0: #8, #23; no milestone: #24 and the others. Next: 0.4.0: #7; and
+0.5.0: #8, #23; no milestone: #24 and the others. Next: release 0.4.0; and
 the rest of step 8 (see the backlog below). User-visible
 changes go in `release-notes/0.4.0.md`.
 
-Done for 0.4.0: #13 (2026-12-22): the date pill wraps beside the fuel button
+Done for 0.4.0: #7 (2026-12-22): see "Update notice"; checked on the phone with
+the test server and the real API (DEVELOPMENT.md "Update notice"). Phones on 0.3.1
+or older have no check: the first notice users can see is for the version after
+0.4.0. #13 (2026-12-22): the date pill wraps beside the fuel button
 (see "Data"); checked on the phone (100% unchanged, 130%) and the emulator at
 360 × 640 dp with the test server; some cells computed only (DEVELOPMENT.md).
 #18 (2026-12-14), MIMIT as fallback when the published copy
@@ -825,6 +842,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
     release key to Google (decide when publishing).
   - Privacy policy URL (required for every app; the README's privacy section
     can become a page on GitHub Pages); Data safety form: nothing collected.
+  - Build with `-PupdateCheck=false` (no update notice from GitHub).
   - Release signing (keystore kept out of git), release build check on all
     ABIs, store listing, screenshots, IODL 2.0 attribution in the listing.
 
