@@ -294,8 +294,15 @@ private fun SheetHandle(state: MapSheetState, list: Boolean, onMove: (SheetStop)
  * Drags that start on a scrolling list inside the sheet, as in Material's sheet:
  * up, the sheet opens before the list scrolls; down, the list scrolls to its
  * top before the sheet moves. Flings of the list don't move the sheet.
+ *
+ * [onRelease] once per gesture: Compose calls [onPostFling] also after an
+ * [onPreFling] that took the whole speed, and a second release, at speed 0,
+ * sent a sheet flicked open back down (issue #33).
  */
-private class SheetScroll(private val state: MapSheetState, private val onRelease: (velocity: Float) -> Unit) : NestedScrollConnection {
+internal class SheetScroll(private val state: MapSheetState, private val onRelease: (velocity: Float) -> Unit) : NestedScrollConnection {
+    /** This gesture's release is done; set afresh by each [onPreFling], as a new touch can come before [onPostFling]. */
+    private var released = false
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
         if (available.y < 0 && source == NestedScrollSource.UserInput) Offset(0f, state.moveBy(available.y)) else Offset.Zero
 
@@ -304,13 +311,14 @@ private class SheetScroll(private val state: MapSheetState, private val onReleas
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         // Let go on the way up: the sheet settles, the list doesn't fling.
-        if (available.y >= 0 || state.top <= state.positions.values.min()) return Velocity.Zero
+        released = available.y < 0 && state.top > state.positions.values.min()
+        if (!released) return Velocity.Zero
         onRelease(available.y)
         return available
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        onRelease(available.y)
+        if (!released) onRelease(available.y)
         return available
     }
 }
