@@ -2,7 +2,8 @@ package io.github.filbeq.fuelup.ui.map
 
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
@@ -112,18 +113,25 @@ class MapSheetState(initial: SheetStop) {
                 if (to.isNaN() || offset().isNaN()) return@anchoredDrag
                 animating = true
                 try {
-                    animate(offset(), to, speed, spec) { y, v ->
-                        speed = v
-                        // Never past the ends: no gap under the sheet.
-                        dragTo(y.coerceIn(anchors.minPosition(), anchors.maxPosition()), v)
+                    val up = to < offset()
+                    if (abs(to - offset()) > ARRIVED_PX) {
+                        AnimationState(offset(), speed).animateTo(to, spec) {
+                            speed = velocity
+                            // Never past the ends: no gap under the sheet.
+                            dragTo(value.coerceIn(anchors.minPosition(), anchors.maxPosition()), velocity)
+                            // There, or past it: the rest of the spring can't be seen, but while
+                            // the sheet moves a touch is the sheet's, not the list's (issue #40).
+                            if (abs(value - to) <= ARRIVED_PX || (value < to) == up) cancelAnimation()
+                        }
                     }
+                    dragTo(to)
                 } finally {
                     animating = false
                 }
             }
             // Heights that change just as the move ends are noticed by neither
             // the move nor [place]: after a rotation the sheet stayed off screen.
-        } while (abs(drag.anchors.positionOf(target) - offset()) > 0.5f)
+        } while (abs(drag.anchors.positionOf(target) - offset()) > ARRIVED_PX)
     }
 
     private fun offset() = drag.offset
@@ -150,6 +158,9 @@ class MapSheetState(initial: SheetStop) {
         // Material's speeds for its sheet, without its slight overshoot.
         val SLIDE = spring<Float>(stiffness = 700f, dampingRatio = Spring.DampingRatioNoBouncy)
         val QUICK = spring<Float>(stiffness = 3800f, dampingRatio = Spring.DampingRatioNoBouncy)
+
+        /** This close to its stop, the sheet is there. */
+        const val ARRIVED_PX = 0.5f
     }
 
     internal suspend fun release(stop: SheetStop, velocity: Float) = moveTo(stop, velocity, SLIDE)
