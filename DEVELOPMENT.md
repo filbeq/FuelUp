@@ -287,6 +287,7 @@ system's Settings → Apps → FuelUp → Language.
 | `java/…/ui/map/SidePanel.kt` | The side panel (station details, "near me" list) on wide windows |
 | `java/…/ui/WindowSize.kt` | Wide-window test (Material window size classes) and the 600 dp content width for Settings/About |
 | `java/…/map/MapLibreMap.kt` | MapLibre `MapView` inside Compose (all MapLibre glue) |
+| `java/…/ui/map/MapOverlays.kt` | Where the credits, the my-location button and the compass are over the map, to draw them and to keep the near-me circle clear of them |
 | `java/…/map/CircleFrame.kt` | Screen maths: the largest place for the near-me circle in the free map, clear of the corner buttons |
 | `java/…/map/KeepInView.kt` | Screen maths: is a point in the free part of the map, how far to pan it in |
 | `java/…/map/MapProvider.kt` | Map style URLs, their background colours (shown while the map loads) and credits: change `CurrentMapProvider` to switch provider |
@@ -1179,9 +1180,13 @@ start, not after a rotation. `adb logcat -s FuelUpPerf` shows `launch fix`.
 **Framing the circle** (issue #26, `map/CircleFrame.kt`). The circle is whole
 and centred in the free map: under the top controls, above the sheet as it is
 now (two stations or header) or beside the panel, 16 dp from their edges and
-clear of the my-location button and the compass. 16 dp was chosen on phone
-screenshots over 24 and 32. The free map isn't known until the new list has
-been measured, so the circle waits for it and is framed once. Before, it was
+clear of the my-location button, the compass and the credits line. 16 dp was
+chosen on phone screenshots over 24 and 32. Where all these are comes from
+`ui/map/MapOverlays.kt`, both to draw them and to frame the circle. The credits
+count with their measured height (issue #46): one line of text, or two on a
+narrow phone or with large text; a tall list hides them, and then they don't
+count. Their height is known from the first frame, before any framing. The free
+map isn't known until the new list has been measured, so the circle waits for it and is framed once. Before, it was
 framed with the previous sheet's height: with no station in 5 km, 105 px of it
 were under the list. It also waits for the position itself: while it is being
 found only an earlier one is known, and in the side panel layout, or with no
@@ -1196,9 +1201,16 @@ map reached the user sooner but was then framed a second time. It is over the
 0.5 s limit set beforehand; the owner accepted it (2026-12-22) for a single,
 right move. A faster start (see "Measuring start-up") shortens it too.
 
-*Known limit:* on a 360 × 640 dp screen at 130% font, two stations reach up to
-the top controls, so the circle is behind the list until it is dragged down.
-At 100% it fits, about 110 dp across.
+*Where it fits* (`MapOverlaysTest`: 360–430 dp wide, 640–930 high, no bar,
+gesture bar or three buttons, heights measured on an Android 16 emulator,
+23 Dec 2026). At 100% font, always; the smallest is 90 dp across (70 with
+"Benzina · Servito"), on 360 × 640 dp with three buttons. At 130% the list's
+title and rows wrap, and above two stations there is often no room: up to
+690–845 dp of height on a 393 dp wide screen with three buttons, depending on
+language and Self/Served (the test lists every limit). There the circle is tiny
+or behind the list until the list is dragged to its header, where it fits (one
+exception, in the test). Beside the side panel it always fits, except on screens
+up to 660 dp wide with three buttons at the side: 8 dp clear instead of 16.
 
 **Never against the user** (`ui/map/AutoCamera.kt`, issue #17). The latest user
 action wins: a camera move the app makes some time after it was asked for
@@ -1486,9 +1498,8 @@ bar. Settings and About keep their own top bar with Back.
   rather than pushing them up into the controls. With nothing open, the
   credits, the my-location button and the compass stay above a navigation bar
   at the bottom (gesture bar or three buttons); a rising sheet starts to move
-  them only when it reaches them, so nothing jumps. The near-me circle is
-  framed without counting that lift (only wide windows with a gesture bar have
-  both): on a 640 × 360 dp screen it stays 13 dp from the button instead of 16.
+  them only when it reaches them, so nothing jumps. The near-me circle counts
+  that lift too (issue #47).
 - **Camera:** the "near me" circle and a station picked from the list are
   framed below the controls; a tapped station under the panel's place or the
   controls is panned just enough to come out.
@@ -1783,6 +1794,15 @@ side panel; compass; process death on Settings (Home, `adb shell am kill
 io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline
 start.
+
+Near me on three screens, on an emulator with a made-up position: the circle
+whole, above the credits and clear of the location button. 393 × 785 dp with
+three buttons, 360 × 640 dp, and 393 × 873 dp with no bar (API 36 can't hide its
+gesture bar: use that). `adb shell wm size 1080x2160` with `wm density 440`,
+`1080x1920` with `480`, `1080x2400` with `440`; the bar with `adb shell cmd
+overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`
+(or `.gestural`). With `-gpu host` the emulator may crash after a few size changes:
+start it again.
 
 Start and reopen the app as its icon does, or Android stacks a second copy of
 the screen and Settings seems lost after the kill:

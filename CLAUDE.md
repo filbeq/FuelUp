@@ -638,8 +638,9 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   - Drawn honestly: a translucent disc of the reported accuracy plus a small
     centre mark (no precise-looking dot); the search radius as a
     circle (thin dashed line, very light fill); the camera fits it whole and centred between the top
-    controls and the sheet, 16 dp clear, also of the FAB and compass
-    (`map/CircleFrame.kt`, `CIRCLE_MARGIN_DP`).
+    controls and the sheet, 16 dp clear, also of the FAB, compass and credits
+    (`map/CircleFrame.kt`, `CIRCLE_MARGIN_DP`; what covers the map:
+    `ui/map/MapOverlays.kt`, tested on many screens by `MapOverlaysTest`).
     Teal, by the map's darkness (`LocationColor*`; exception under
     "Palette"); the disc has no outline, the dot a white ring.
     The camera fits the circle only for a new fix or radius while "near me" is
@@ -786,9 +787,10 @@ animation slowed down; #34 can't be provoked on a device.
 Milestones (open issues): 0.4.2 (start-up and rendering performance, no new
 features): #14, #22, #27 (TalkBack actions on the list handle), #28 (stations
 drawn far from their municipality, right province), #39, #43 (open list comes
-back lowered after Android closes the app), #44; 0.5.0: #8, #23, #41 ("Search
-this area" with no list open), #42 (lower prices "to verify" said at the top of
-a list), #45 (a listed station hidden in a group outside the near-me circle);
+back lowered after Android closes the app), #44, #46 and #47 (circle clear of
+the credits, and of the buttons above a gesture bar: fixed in the code, not
+released); 0.5.0: #8, #23, #41 ("Search this area" with no list open),
+#42 (lower prices "to verify" said at the top of a list), #45 (a listed station hidden in a group outside the near-me circle);
 no milestone: #24 and the others. Then the rest of step 8 (see the
 backlog below).
 
@@ -858,8 +860,9 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 - TalkBack on the sheet's handle: position and double tap are read; the expand
   and collapse actions weren't found by the owner, so reaching the header
   position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.
-- 360 × 640 dp screen at 130% font: two stations cover the near-me circle until
-  the list is dragged down (#26, DEVELOPMENT.md "Near me"; accepted).
+- At 130% font many phones have no room for the near-me circle above two
+  stations until the list is dragged down (DEVELOPMENT.md "Near me"); a rule to
+  open the list on its header there awaits the owner's decision.
 - Approximate vs precise choice in the Android 12+ permission dialog is
   untested (the only test phone runs Android 11).
 - The user's centre mark can hide a nearby cluster's "from" pill (by design:
