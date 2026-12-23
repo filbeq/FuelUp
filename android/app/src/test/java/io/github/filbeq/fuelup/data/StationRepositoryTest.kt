@@ -703,6 +703,34 @@ class StationRepositoryTest {
         assertNoTemporaryFiles("stopped")
     }
 
+    /** Closing a stream another thread is reading can fail in more ways than IOException (issue #34). */
+    @Test
+    fun anErrorClosingTheOtherDownloadDoesntCrash() {
+        for (failing in listOf(MIMIT_PRICES, MIMIT_STATIONS)) {
+            val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
+            server.mimit = mimitFiles("2026-10-02")
+            val other = BlockingStream(onClose = { throw IllegalStateException("Unbalanced enter/exit") })
+            // The other one is already waiting for data when this one fails.
+            server.mimitStream = mapOf(
+                failing to {
+                    assertTrue(other.reading.await(5, TimeUnit.SECONDS))
+                    throw ServerException(500)
+                },
+                (if (failing == MIMIT_PRICES) MIMIT_STATIONS else MIMIT_PRICES) to { other },
+            )
+            var crash: Throwable? = null
+            val handler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { _, e -> crash = e }
+            try {
+                assertEquals(RefreshResult.Failed, repo.refresh(repo.loadCached()))
+            } finally {
+                Thread.setDefaultUncaughtExceptionHandler(handler)
+            }
+            assertNull("$failing failing: crash on the second thread", crash)
+            assertTrue(other.closed)
+        }
+    }
+
     @Test
     fun mimitFileFailingAfterTheOtherFinishedFails() {
         val repo = cachedThenBroken("2026-09-30") { server.publish(it) }
@@ -752,14 +780,18 @@ class StationRepositoryTest {
     }
 
     /** A download that never sends anything until it is closed, like a stalled connection. */
-    private class BlockingStream : InputStream() {
+    private class BlockingStream(private val onClose: () -> Unit = {}) : InputStream() {
         private val closing = CountDownLatch(1)
+
+        /** Open once somebody waits for data. */
+        val reading = CountDownLatch(1)
 
         @Volatile
         var closed = false
             private set
 
         override fun read(): Int {
+            reading.countDown()
             if (!closing.await(5, TimeUnit.SECONDS)) throw AssertionError("never closed")
             throw IOException("Socket closed")
         }
@@ -767,6 +799,7 @@ class StationRepositoryTest {
         override fun close() {
             closed = true
             closing.countDown()
+            onClose()
         }
     }
 

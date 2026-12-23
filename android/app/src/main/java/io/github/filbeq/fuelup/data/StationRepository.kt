@@ -373,8 +373,8 @@ class StationRepository(
                     failure = e
                     try {
                         other.stream?.close() // wakes a read waiting for data
-                    } catch (closing: IOException) {
-                        // Already broken: nothing to stop.
+                    } catch (closing: Exception) { // any kind, as above (issue #34)
+                        // Closed while the other thread was reading it: nothing more to do.
                     }
                 }
             }
