@@ -1168,7 +1168,7 @@ the stations around them that sell the chosen fuel.
 
 **At launch**, if the location permission is already granted (it is never
 asked at launch), the app opens on the user: a 5 km circle framed, the list
-on its first two stations (issue #26; before 0.4.0 lowered to its header). A last known position up to 10 minutes old is used at
+on its first two stations (issue #26; before 0.4.0 lowered to its header), or on its header where the circle would be too small (issue #48). A last known position up to 10 minutes old is used at
 once; a fresh one is then asked for in the background and, when it arrives,
 updates the position, the list and the search distances. The map is framed
 again only if the fresh position is more than 500 m away and the user hasn't
@@ -1211,6 +1211,19 @@ language and Self/Served (the test lists every limit). There the circle is tiny
 or behind the list until the list is dragged to its header, where it fits (one
 exception, in the test). Beside the side panel it always fits, except on screens
 up to 660 dp wide with three buttons at the side: 8 dp clear instead of 16.
+
+*Opening on the header* (issue #48, `MapOverlays.opensOnHeader`). Where the
+circle above two stations would be under 100 dp across (`SMALLEST_CIRCLE`,
+chosen by the owner), near me opens its list on the header, at launch and with
+the location button. At 100% font that is up to 645–670 dp of height, nearly
+always with three buttons; at 130% many phones, on 393 dp wide screens up to
+685–835 dp with no bar and 730–885 with three buttons (every limit is in
+`MapOverlaysTest`). Decided once per opening, when the list has been measured
+and before the circle is framed: until then the sheet waits where it is
+(`decidingStop` in `MapScreen`), so it opens at its stop and the map moves once.
+Nothing later decides again: another radius, order or fuel, new prices or a
+rotation leave the list where the user put it. Never in the side panel; but a
+list on its header stays so when the phone is turned, as one lowered by hand.
 
 **Never against the user** (`ui/map/AutoCamera.kt`, issue #17). The latest user
 action wins: a camera move the app makes some time after it was asked for
@@ -1797,7 +1810,8 @@ start.
 
 Near me on three screens, on an emulator with a made-up position: the circle
 whole, above the credits and clear of the location button. 393 × 785 dp with
-three buttons, 360 × 640 dp, and 393 × 873 dp with no bar (API 36 can't hide its
+three buttons (also at 130% font: the list opens on its header, without going
+up and down), 360 × 640 dp, and 393 × 873 dp with no bar (API 36 can't hide its
 gesture bar: use that). `adb shell wm size 1080x2160` with `wm density 440`,
 `1080x1920` with `480`, `1080x2400` with `440`; the bar with `adb shell cmd
 overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton`
