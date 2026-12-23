@@ -542,6 +542,8 @@ fun MapScreen(
     var bearing by remember { mutableFloatStateOf(0f) }
     var tilt by remember { mutableFloatStateOf(0f) }
     val mapTurned by remember { derivedStateOf { minOf(bearing, 360f - bearing) > TURNED_DEGREES || tilt > TURNED_DEGREES } }
+    // Height of the credits line, margins included; more with large text or on narrow phones.
+    var creditsPx by remember { mutableIntStateOf(0) }
     // Where the credits and buttons over the map are (read when needed: the measured sizes change).
     val overlays = {
         MapOverlays(
@@ -551,6 +553,7 @@ fun MapScreen(
             left = if (wide) panelCoverPx else safeLeftPx,
             right = safeRightPx,
             navBar = navBarPx,
+            credits = creditsPx,
             wide = wide,
         )
     }
@@ -570,6 +573,8 @@ fun MapScreen(
         if (!nearMe.open || areaOpen) return@LaunchedEffect
         // The top controls may have changed too (the first-run card goes when the prices come): measured by the next frame.
         withFrameNanos { }
+        // Measured in the first frame, like the controls; the circle is framed only once, so be sure.
+        snapshotFlow { creditsPx }.first { it > 0 }
         when (autoCamera.circleMove(nearMe.fixCount, radiusKm, space)) {
             CircleMove.NONE -> return@LaunchedEffect
             CircleMove.LEAVE -> {
@@ -964,7 +969,10 @@ fun MapScreen(
             val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), -navBarPx) }
             MapAttributionBar(
                 onClick = onOpenAbout,
-                modifier = Modifier.align(Alignment.BottomStart).then(if (wide) besidePanel else aboveSheet),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .then(if (wide) besidePanel else aboveSheet)
+                    .onSizeChanged { creditsPx = it.height },
             )
             // The my-location button's place: above the sheet, or clear of the navigation bar (at the side or the bottom).
             val fabPlace = if (wide) Modifier.offset { IntOffset(-safeRightPx, -navBarPx) } else aboveSheet
@@ -1057,7 +1065,7 @@ fun MapScreen(
 private fun MapAttributionBar(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val text = CurrentMapProvider.attributions.map { stringResource(it.label) }.joinToString(" ")
     Surface(
-        modifier = modifier.padding(4.dp),
+        modifier = modifier.padding(CREDITS_MARGIN),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
         // Explicit: a translucent surface isn't a theme colour, so Surface can't pick the text colour.
         contentColor = MaterialTheme.colorScheme.onSurface,

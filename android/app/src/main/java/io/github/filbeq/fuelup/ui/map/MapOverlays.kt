@@ -11,6 +11,9 @@ val FAB_SIZE = 56.dp
 val FAB_END = 16.dp
 val FAB_BOTTOM = 40.dp
 
+/** Around the credits line: its measured height includes it. */
+val CREDITS_MARGIN = 4.dp
+
 /** The compass: centred over the my-location button, 12 dp above it. */
 val COMPASS_END = FAB_END + (FAB_SIZE - COMPASS_SIZE) / 2
 val COMPASS_BOTTOM = FAB_BOTTOM + FAB_SIZE + 12.dp
@@ -25,7 +28,8 @@ private val LIFT_CLEARANCE = 200.dp
  *
  * [top]: the controls, status bar included. [left]: the side panel, or the
  * camera cutout; [right]: the cutout or a navigation bar at the side. [navBar]:
- * a navigation bar at the bottom. [wide]: the list is in the side panel, else in
+ * a navigation bar at the bottom. [credits]: the credits line with its margins,
+ * one or two lines of text. [wide]: the list is in the side panel, else in
  * the sheet, whose height is given to each function ([navBar] included, 0 when wide).
  */
 class MapOverlays(
@@ -35,6 +39,7 @@ class MapOverlays(
     private val left: Int,
     private val right: Int,
     private val navBar: Int,
+    private val credits: Int,
     private val wide: Boolean,
 ) {
     /**
@@ -45,8 +50,15 @@ class MapOverlays(
     fun lift(sheet: Float): Int =
         sheet.coerceIn(0f, (mapHeight - top - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)).roundToInt()
 
-    /** What is covered at each edge of the map, for the circle. */
-    fun circleInsets(sheet: Int) = AreaInsets(left = left, top = top, right = right, bottom = if (wide) navBar else sheet)
+    /**
+     * What is covered at each edge of the map, for the circle: at the bottom up
+     * to the credits as seen (issue #46), or the sheet where it hides them.
+     */
+    fun circleInsets(sheet: Int): AreaInsets {
+        val underCredits = if (wide) navBar else maxOf(lift(sheet.toFloat()), navBar)
+        val creditsTop = underCredits + credits - with(density) { CREDITS_MARGIN.roundToPx() }
+        return AreaInsets(left = left, top = top, right = right, bottom = if (wide) creditsTop else maxOf(sheet, creditsTop))
+    }
 
     /** The my-location button, and the compass if it shows ([compass]). */
     fun cornerButtons(sheet: Int, compass: Boolean): List<CornerButton> = with(density) {
