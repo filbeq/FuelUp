@@ -673,7 +673,7 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   (`StationLayers.fromPrice`).
 - No analytics, no tracking, no personal data collected.
 
-## Status (2026-12-22)
+## Status (2026-12-23)
 
 Steps 1–7 are done, committed and pushed; CI green. The app is in daily
 personal use on the test phone. Done in step 8 so far:
@@ -747,14 +747,25 @@ GitHub pre-release by the workflow, same certificate (`a518a687…`). Update ove
 the published 0.3.1 tested on an API 36 emulator with the signed dry-run APK
 (ARM code translated; every file inside is identical to the published APK's):
 favourite, fuel, theme and cached prices kept, no tutorial, no
-crash. **Still to do: the release checklist on the owner's phone** with the
-published APK (DEVELOPMENT.md "Release test checklist"). Found, already in
-0.3.1, not fixed: with the dark theme chosen in the app while Android is light,
-the full-screen search has dark status bar icons on a dark background.
+crash. On 2026-12-23 the release checklist was done on the owner's phone with
+the published APK, no crash: update over 0.3.1 (firstInstallTime, a favourite,
+fuel, theme, map style, language, radius, order and prices kept, no tutorial),
+then every item of DEVELOPMENT.md "Release test checklist", compass and tilt
+by the owner's fingers. The day's prices had come straight from MIMIT. Found,
+not fixed: #29 (a list at its top hides better stations when it is re-ordered)
+and #30 (dark status bar icons on the dark search screen, also in 0.3.1).
+Not verified on the release app: first start without prices and refusing the
+location permission (would touch the owner's data; done with FuelUp Dev);
+the update notice (0.4.0 is the newest, so the check only had to stay silent,
+and it did); a first download straight from MIMIT; Play Protect's wording.
+The favourite of 14 Dec was missing before this test: no code path removes one
+by itself, and the update kept one, so it counts as removed by hand or kept in
+FuelUp Dev.
 
 Milestones (open issues): next is 0.4.1 (start-up and rendering performance,
-no new features): #14, #22, #27 (TalkBack actions on the list handle) and #28
-(stations drawn far from their municipality, right province); 0.5.0: #8, #23;
+no new features): #14, #22, #27 (TalkBack actions on the list handle), #28
+(stations drawn far from their municipality, right province), #29 and #30
+(see "Release 0.4.0"); 0.5.0: #8, #23;
 no milestone: #24 and the others. Then the rest of step 8 (see the backlog
 below). User-visible changes go in `release-notes/0.4.1.md`.
 
@@ -819,6 +830,8 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
+- The near-me and area lists can hide the cheapest station above the first row
+  after a fuel change, new prices or a fresher position: #29.
 - TalkBack on the sheet's handle: position and double tap are read; the expand
   and collapse actions weren't found by the owner, so reaching the header
   position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.

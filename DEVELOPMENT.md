@@ -1743,6 +1743,14 @@ io.github.filbeq.fuelup`, reopen: Settings is back; check the screen before
 the kill, a Back too many leaves the app and the test proves nothing); offline
 start.
 
+Start and reopen the app as its icon does, or Android stacks a second copy of
+the screen and Settings seems lost after the kill:
+`adb shell am start -a android.intent.action.MAIN -c
+android.intent.category.LAUNCHER -f 0x10200000 -n
+io.github.filbeq.fuelup/.MainActivity`. To repeat an update test,
+`adb install -r -d <older apk>` went back from 0.4.0 to 0.3.1 with the data
+kept (Redmi, Android 11): only when the owner asks. Compass: needs fingers.
+
 Done for 0.4.0 on the tablet emulator (2026-12-22): one tutorial replay from
 Settings in landscape (skipped when #25 was done): stays in landscape, all six
 pages, "Close" → Settings, near me → the map.
