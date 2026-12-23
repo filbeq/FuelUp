@@ -760,7 +760,7 @@ fun MapScreen(
             ready = state.search != null,
             query = query,
             results = searchResults?.takeIf { it.first == query }?.second,
-            choice = state.choice,
+            choice = state.rankedChoice,
             ranking = state.ranking,
             brands = state.snapshot?.stations?.brands.orEmpty(),
             favorites = FavoritesInSearch(
@@ -792,7 +792,7 @@ fun MapScreen(
         if (station != null && shownContent == SheetContent.Station) {
             StationSheetHeader(
                 details = station,
-                choice = state.choice,
+                choice = state.rankedChoice,
                 ranked = state.ranking[station.id],
                 onOpenStation = selectStation,
                 favorite = state.favorites.any { it.id == station.id },
@@ -800,7 +800,7 @@ fun MapScreen(
                 modifier = Modifier.onSizeChanged { size -> headerHeightPx = size.height },
                 closeButton = closeButton,
             )
-            StationSheetBody(station, state.choice, stationScroll)
+            StationSheetBody(station, state.rankedChoice, stationScroll)
         } else if (
             state.snapshot != null &&
             (shownContent == SheetContent.Area || (shownContent == SheetContent.NearMe && nearMe.status == NearMeStatus.Located))
@@ -809,7 +809,7 @@ fun MapScreen(
             val town = areaTown
             NearbyList(
                 state = nearMe,
-                choice = state.choice,
+                choice = state.rankedChoice,
                 stations = if (area) areaStations else nearby,
                 brands = state.snapshot.stations.brands,
                 listState = nearbyListState,

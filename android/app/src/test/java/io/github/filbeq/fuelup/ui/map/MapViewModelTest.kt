@@ -14,7 +14,9 @@ import io.github.filbeq.fuelup.data.PriceRanking
 import io.github.filbeq.fuelup.data.ServiceMode
 import io.github.filbeq.fuelup.data.StationRepository
 import io.github.filbeq.fuelup.data.standardFuelIndices
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,8 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The ViewModel itself, on the JVM. There is no Android main thread here:
@@ -64,6 +68,7 @@ class MapViewModelTest {
     fun tearDown() {
         ioGate.countDown()
         io.shutdownNow()
+        ranking.stop()
         mainThread.shutdownNow()
         PerfLog.enabled = true
     }
@@ -74,6 +79,7 @@ class MapViewModelTest {
         cache: Boolean = true,
         fetcher: Fetcher = Fetcher { throw IOException("no network in tests") },
         now: Instant = NOW,
+        rankDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): MapViewModel {
         val dir = File(tmp.root, "data")
         if (cache) {
@@ -88,6 +94,7 @@ class MapViewModelTest {
             choiceStore = FuelChoiceStore(MemoryPrefs(saved)),
             lazyFavoritesStore = lazy { FavoritesStore(MemoryPrefs()) },
             ioDispatcher = io.asCoroutineDispatcher(),
+            rankDispatcher = rankDispatcher,
             scope = CoroutineScope(SupervisorJob() + main),
         )
     }
@@ -248,7 +255,107 @@ class MapViewModelTest {
         assertTrue(states.none { it.progress != null })
     }
 
+    // Prices and the fuel they are for (issue #31).
+
+    /** Ranks prices on one thread, which holds them back from [hold] to [release]. */
+    private class HeldRanking : CoroutineDispatcher() {
+        private val thread = Executors.newSingleThreadExecutor()
+        private val arrived = CountDownLatch(1)
+
+        @Volatile
+        private var gate: CountDownLatch? = null
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) = thread.execute {
+            gate?.let {
+                arrived.countDown()
+                it.await()
+            }
+            block.run()
+        }
+
+        fun hold() {
+            gate = CountDownLatch(1)
+        }
+
+        fun awaitOneHeld() = assertTrue("no prices to rank", arrived.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+        fun release() = gate!!.countDown()
+
+        fun stop() = thread.shutdownNow()
+    }
+
+    private val ranking = HeldRanking()
+
+    private fun assertPricesAreOf(choice: FuelChoice, state: MapUiState) {
+        assertEquals(choice, state.rankedChoice)
+        assertEquals(expectedPrices(state, choice), state.ranking.mapValues { it.value.priceMilli })
+    }
+
+    @Test
+    fun fuelPickedWhileTheFirstPricesAreRankedGetsItsOwnPrices() {
+        val vm = viewModel(PETROL_SAVED, cache = false, fetcher = copyServer(CountDownLatch(0)), rankDispatcher = ranking)
+        ranking.hold()
+        ioGate.countDown()
+        ranking.awaitOneHeld()
+        runBlocking(main) { vm.setChoice(DIESEL) }
+        ranking.release()
+
+        val state = vm.awaitState { it.status == DataStatus.Ready && it.ranking.mapValues { r -> r.value.priceMilli } == expectedPrices(it, DIESEL) }
+        assertEquals(DIESEL, state.choice)
+        assertPricesAreOf(DIESEL, state)
+    }
+
+    @Test
+    fun fuelPickedWhileNewerPricesAreRankedGetsItsOwnPrices() {
+        // As in noProgressWhilePricesAreOnScreen: 30 Sep on screen, 1 Oct downloaded.
+        val halfway = CountDownLatch(1)
+        val server = copyServer(halfway, date = "2026-10-01")
+        val vm = viewModel(PETROL_SAVED, fetcher = server, now = Instant.parse("2026-10-02T12:00:00Z"), rankDispatcher = ranking)
+        ioGate.countDown()
+        vm.awaitState { it.snapshot != null }
+        ranking.hold()
+        halfway.countDown()
+        ranking.awaitOneHeld()
+        runBlocking(main) { vm.setChoice(DIESEL) }
+        ranking.release()
+
+        val state = vm.awaitState {
+            it.status == DataStatus.Ready && it.ranking.mapValues { r -> r.value.priceMilli } == expectedPrices(it, DIESEL)
+        }
+        assertEquals("2026-10-01", state.snapshot?.meta?.dataDate)
+        assertEquals(DIESEL, state.choice)
+        assertPricesAreOf(DIESEL, state)
+    }
+
+    /** Lists and labels say [MapUiState.rankedChoice]: it changes together with the prices, never before (issue #29 too). */
+    @Test
+    fun pricesNeverStandUnderAnotherFuel() {
+        val states = mutableListOf<MapUiState>()
+        val vm = viewModel(PETROL_SAVED, rankDispatcher = ranking)
+        val collector = CoroutineScope(main).launch { vm.state.collect { states += it } }
+        ioGate.countDown()
+        vm.awaitState { it.status == DataStatus.Ready }
+        ranking.hold()
+        runBlocking(main) { vm.setChoice(DIESEL) }
+        ranking.awaitOneHeld()
+
+        // The button follows the tap at once; the prices are still petrol's, and say so.
+        assertEquals(DIESEL, vm.state.value.choice)
+        assertPricesAreOf(PETROL, vm.state.value)
+
+        ranking.release()
+        vm.awaitState { it.ranking.mapValues { r -> r.value.priceMilli } == expectedPrices(it, DIESEL) }
+        runBlocking(main) { collector.cancel() }
+        val withPrices = states.filter { it.snapshot != null }
+        assertTrue(withPrices.isNotEmpty())
+        withPrices.forEach { assertPricesAreOf(it.rankedChoice, it) }
+    }
+
     private companion object {
+        val PETROL = FuelChoice(FuelKind.PETROL, ServiceMode.SELF)
+        val DIESEL = FuelChoice(FuelKind.DIESEL, ServiceMode.SELF)
+        val PETROL_SAVED = mapOf("fuel" to "PETROL", "mode" to "SELF")
+
         /** 10:00 in Italy on 1 Oct 2026: the fixture's 30 Sep data are the newest possible. */
         val NOW: Instant = Instant.parse("2026-10-01T08:00:00Z")
         const val TIMEOUT_MS = 10_000L

@@ -41,17 +41,23 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 
+/**
+ * Prices compared for one fuel and service mode ([choice]), by station id
+ * (stations not selling it are absent), and the stations as [geoJson] for the
+ * map made from them. One object: comparing prices takes a moment after a fuel
+ * is picked, and until then the old ones must not pass for the new fuel's (issue #31).
+ */
+class RankedPrices(val choice: FuelChoice, val byStation: Map<Int, RankedPrice>, val geoJson: String)
+
 /** What the data part of the map screen shows. */
 data class MapUiState(
     /** The data on screen; null until the cache is read or the first download ends. */
     val snapshot: Snapshot? = null,
-    /** [snapshot]'s stations as GeoJSON for the map, built off the main thread. */
-    val stationsGeoJson: String? = null,
     val status: DataStatus = DataStatus.ReadingCache,
-    /** Which fuel the map shows; remembered across launches. */
+    /** The fuel the user picked; remembered across launches. [prices] follow a moment later. */
     val choice: FuelChoice = FuelChoice.Default,
-    /** Price and comparison for [choice], by station id (stations not selling it are absent). */
-    val ranking: Map<Int, RankedPrice> = emptyMap(),
+    /** [snapshot]'s prices compared, prepared off the main thread; null until the first are ready. */
+    val prices: RankedPrices? = null,
     /** When the server was last asked for new data (null = never). */
     val lastChecked: Instant? = null,
     /** See [StationRepository.onlyMimitSilent]. */
@@ -68,6 +74,11 @@ data class MapUiState(
      */
     val progress: LoadProgress? = null,
 ) {
+    /** The fuel [ranking] and [stationsGeoJson] are for: what lists, station details and search say they show. */
+    val rankedChoice: FuelChoice get() = prices?.choice ?: choice
+    val ranking: Map<Int, RankedPrice> get() = prices?.byStation.orEmpty()
+    val stationsGeoJson: String? get() = prices?.geoJson
+
     /**
      * Settings → Data says that the Ministry only answers from Italy and the
      * prices come from FuelUp's copy: only when a block is plausible and the
@@ -104,7 +115,7 @@ enum class DataStatus {
  * then a refresh from the server if newer data can exist. All file and network
  * work runs on background threads; the ViewModel survives screen rotation.
  *
- * Built by [Factory] in the app; tests pass their own stores, dispatcher and
+ * Built by [Factory] in the app; tests pass their own stores, dispatchers and
  * [scope] (it becomes `viewModelScope`; the default is lifecycle's own, on the
  * main thread).
  * [lazyRepository] and [lazyFavoritesStore] are lazy: the first use is always on a
@@ -116,6 +127,7 @@ class MapViewModel(
     private val choiceStore: FuelChoiceStore,
     lazyFavoritesStore: Lazy<FavoritesStore>,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val rankDispatcher: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val repository by lazyRepository
@@ -144,8 +156,7 @@ class MapViewModel(
             _state.update {
                 it.copy(
                     snapshot = cached,
-                    stationsGeoJson = prepared?.geoJson,
-                    ranking = prepared?.ranking.orEmpty(),
+                    prices = prepared,
                     status = DataStatus.Loading,
                     lastChecked = lastChecked,
                     favorites = favorites,
@@ -153,9 +164,7 @@ class MapViewModel(
             }
             PerfLog.mark("cached stations ready for the map")
             if (cached != null) {
-                // Another fuel picked while these prices were ranked: rank them for it, as setChoice does.
-                val current = _state.value.choice
-                if (current != choice) viewModelScope.launch { rerank(cached, current) }
+                rerankIfAnotherFuel(cached, choice)
                 refreshFavorites(cached)
                 viewModelScope.launch { buildSearch(cached) }
             }
@@ -175,13 +184,19 @@ class MapViewModel(
         }
     }
 
+    /** Another fuel picked while [snapshot]'s prices were ranked for [ranked]: ranks them for it, as [setChoice] does. */
+    private fun rerankIfAnotherFuel(snapshot: Snapshot, ranked: FuelChoice) {
+        val current = _state.value.choice
+        if (current != ranked) viewModelScope.launch { rerank(snapshot, current) }
+    }
+
     /** Ranks [snapshot]'s prices for [choice] and shows them, unless the fuel or the data changed meanwhile. */
     private suspend fun rerank(snapshot: Snapshot, choice: FuelChoice) {
         val prepared = prepare(snapshot, choice)
         // Ignore a result that arrives after the user already picked something else.
         _state.update {
             if (it.choice == choice && it.snapshot === snapshot) {
-                it.copy(stationsGeoJson = prepared.geoJson, ranking = prepared.ranking)
+                it.copy(prices = prepared)
             } else {
                 it
             }
@@ -256,8 +271,7 @@ class MapViewModel(
                 RefreshResult.UpToDate -> it.copy(status = DataStatus.Ready)
                 is RefreshResult.Updated -> it.copy(
                     snapshot = result.snapshot,
-                    stationsGeoJson = prepared?.geoJson,
-                    ranking = prepared?.ranking.orEmpty(),
+                    prices = prepared,
                     status = DataStatus.Ready,
                     search = null,
                 )
@@ -267,6 +281,7 @@ class MapViewModel(
             }.copy(lastChecked = lastChecked, onlyMimitSilent = repository.onlyMimitSilent, progress = null)
         }
         if (result is RefreshResult.Updated) {
+            rerankIfAnotherFuel(result.snapshot, choice)
             refreshFavorites(result.snapshot)
             viewModelScope.launch { buildSearch(result.snapshot) }
         }
@@ -281,16 +296,14 @@ class MapViewModel(
         _state.update { if (it.snapshot === snapshot) it.copy(search = search) else it }
     }
 
-    private class Prepared(val ranking: Map<Int, RankedPrice>, val geoJson: String)
-
     /** Compares prices for [choice] and builds the map data, off the main thread. */
-    private suspend fun prepare(snapshot: Snapshot, choice: FuelChoice): Prepared = withContext(Dispatchers.Default) {
+    private suspend fun prepare(snapshot: Snapshot, choice: FuelChoice): RankedPrices = withContext(rankDispatcher) {
         val stations = snapshot.stations.stations
         val ranking = PerfLog.time("rank prices (${choice.fuel} ${choice.mode})") {
             PriceRanking.rank(stations, choice, snapshot.stations.standardFuelIndices(choice.fuel))
         }
         val geoJson = PerfLog.time("build GeoJSON") { StationLayers.buildGeoJson(stations, ranking) }
-        Prepared(ranking, geoJson)
+        RankedPrices(choice, ranking, geoJson)
     }
 
     companion object {
