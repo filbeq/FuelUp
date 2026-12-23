@@ -48,6 +48,19 @@ class AutoCameraTest {
         assertEquals(LEAVE, camera.circleMove(1, 5, KNOWN))
     }
 
+    /** The location button with an earlier position known: the map waits for the new one, whatever the layout (issue #36). */
+    @Test
+    fun whileLocatingTheOldPositionIsntFramed() {
+        assertEquals(FIT, camera.circleMove(1, 10, KNOWN))
+        camera.askCircle()
+        for (wide in listOf(true, false)) for (hasPrices in listOf(true, false)) {
+            val space = circleSpace(located = false, readingCache = false, hasPrices = hasPrices, wide = wide, listMeasured = true)
+            assertEquals("wide $wide, prices $hasPrices", WAIT, space)
+            assertEquals(NONE, camera.circleMove(1, 10, space))
+        }
+        assertEquals(FIT, camera.circleMove(2, 10, circleSpace(located = true, readingCache = false, hasPrices = true, wide = true, listMeasured = false)))
+    }
+
     @Test
     fun fresherLaunchPositionLeavesAMovedMap() {
         assertEquals(FIT, camera.circleMove(1, 5, KNOWN))
@@ -167,21 +180,21 @@ class AutoCameraTest {
 
     @Test
     fun spaceIsKnownOnceTheShownListIsMeasured() {
-        assertEquals(WAIT, circleSpace(readingCache = true, hasPrices = false, wide = false, listMeasured = false))
-        assertEquals(WAIT, circleSpace(readingCache = false, hasPrices = true, wide = false, listMeasured = false))
-        assertEquals(KNOWN, circleSpace(readingCache = false, hasPrices = true, wide = false, listMeasured = true))
+        assertEquals(WAIT, circleSpace(located = true, readingCache = true, hasPrices = false, wide = false, listMeasured = false))
+        assertEquals(WAIT, circleSpace(located = true, readingCache = false, hasPrices = true, wide = false, listMeasured = false))
+        assertEquals(KNOWN, circleSpace(located = true, readingCache = false, hasPrices = true, wide = false, listMeasured = true))
     }
 
     @Test
     fun sidePanelNeedsNoMeasuredList() {
-        assertEquals(WAIT, circleSpace(readingCache = true, hasPrices = false, wide = true, listMeasured = false))
-        assertEquals(KNOWN, circleSpace(readingCache = false, hasPrices = true, wide = true, listMeasured = false))
-        assertEquals(ESTIMATE, circleSpace(readingCache = false, hasPrices = false, wide = true, listMeasured = false))
+        assertEquals(WAIT, circleSpace(located = true, readingCache = true, hasPrices = false, wide = true, listMeasured = false))
+        assertEquals(KNOWN, circleSpace(located = true, readingCache = false, hasPrices = true, wide = true, listMeasured = false))
+        assertEquals(ESTIMATE, circleSpace(located = true, readingCache = false, hasPrices = false, wide = true, listMeasured = false))
     }
 
     @Test
     fun savedPricesThatCannotBeReadEndTheWait() {
-        val space = circleSpace(readingCache = false, hasPrices = false, wide = false, listMeasured = false)
+        val space = circleSpace(located = true, readingCache = false, hasPrices = false, wide = false, listMeasured = false)
         assertEquals(ESTIMATE, space)
         assertEquals(NONE, camera.circleMove(1, 5, WAIT))
         assertEquals(FIT, camera.circleMove(1, 5, space))

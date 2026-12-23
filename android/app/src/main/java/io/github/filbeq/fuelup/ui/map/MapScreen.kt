@@ -560,7 +560,13 @@ fun MapScreen(
             )
         }
     }
-    val space = circleSpace(readingCache, hasPrices = state.snapshot != null, wide = wide, listMeasured = laidOutId === nearbyId)
+    val space = circleSpace(
+        located = nearMe.status == NearMeStatus.Located,
+        readingCache = readingCache,
+        hasPrices = state.snapshot != null,
+        wide = wide,
+        listMeasured = laidOutId === nearbyId,
+    )
     // Turning to the search while the circle waits: it isn't framed later either.
     LaunchedEffect(searchOpen) {
         if (searchOpen) autoCamera.dropWaitingCircle()

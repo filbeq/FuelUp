@@ -22,18 +22,22 @@ enum class CircleSpace {
 }
 
 /**
- * How well the space for the circle is known (issue #26). [readingCache]: the
+ * How well the space for the circle is known (issue #26). [located]: the position
+ * has been found; until then only an earlier one is known, which isn't framed
+ * (issue #36). [readingCache]: the
  * prices saved on the phone are still being read (~1 s at start-up);
  * [hasPrices]: there are prices, so the list is shown; [wide]: the list is in
  * the side panel, whose width is fixed; [listMeasured]: the sheet's height is
  * that of the list now shown, not of an earlier one.
  *
- * The wait always ends: the saved prices are read or found missing (then
+ * The wait always ends: a position is found (or not, and there is no circle),
+ * the saved prices are read or found missing (then
  * [CircleSpace.ESTIMATE]), and a list shown is measured a frame or two later. If
  * something else is shown instead (a station), the user asked for it, and
  * [AutoCamera] drops the circle.
  */
-fun circleSpace(readingCache: Boolean, hasPrices: Boolean, wide: Boolean, listMeasured: Boolean): CircleSpace = when {
+fun circleSpace(located: Boolean, readingCache: Boolean, hasPrices: Boolean, wide: Boolean, listMeasured: Boolean): CircleSpace = when {
+    !located -> CircleSpace.WAIT
     hasPrices -> if (wide || listMeasured) CircleSpace.KNOWN else CircleSpace.WAIT
     readingCache -> CircleSpace.WAIT
     else -> CircleSpace.ESTIMATE
