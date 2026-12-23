@@ -8,10 +8,10 @@ import org.junit.Test
 import kotlin.math.hypot
 
 /**
- * The near-me circle: whole, and 16 dp clear of the controls, the list, the
- * credits, the my-location button and the compass (issue #46). Where these are
- * drawn is worked out here on its own, not with [MapOverlays], so a
- * wrong sum there fails.
+ * The near-me circle: whole, and 16 dp clear of the controls,
+ * the list, the credits, the my-location button and the compass (issues #46,
+ * #47). Where these are drawn is worked out here on its own, not with
+ * [MapOverlays], so a wrong sum there fails.
  */
 class MapOverlaysTest {
     /** Issue #46: 393 x 785 dp, three buttons; and the Redmi, 393 x 873 dp, no bar. */
@@ -25,6 +25,15 @@ class MapOverlaysTest {
         assertEquals(301f, redmi.radius * 2, 2f)
         // Beside the side panel.
         assertTrue(place(873, 393, 88, sideBar = 48, credits = 28, wide = true).fits)
+    }
+
+    /** Issue #47: the buttons stand on a gesture bar, beside the side panel too. */
+    @Test
+    fun clearOfTheButtonsAboveAGestureBar() {
+        for (compass in COMPASS) {
+            val circle = place(640, 360, 152, navBar = 24, credits = 28, wide = true, compass = compass)
+            assertTrue("compass $compass: $circle", circle.fits)
+        }
     }
 
     /** The circle's radius, and how far it is from the nearest thing it must keep clear of (negative: over it). */
@@ -71,5 +80,9 @@ class MapOverlaysTest {
         button(end = 16, bottom = 40, size = 56)
         if (compass) button(end = 24, bottom = 108, size = 40)
         return Circle(r, gaps.min())
+    }
+
+    private companion object {
+        val COMPASS = listOf(false, true)
     }
 }

@@ -43,27 +43,31 @@ class MapOverlays(
     private val wide: Boolean,
 ) {
     /**
-     * How far the credits and the buttons at the bottom right are lifted for a
-     * sheet covering [sheet], so it doesn't cover them. A tall sheet does cover
-     * them, instead of pushing them up into the top controls and status bar.
+     * How far the credits and the buttons at the bottom right are lifted: above
+     * the navigation bar, and above a sheet covering [sheet], so it doesn't cover
+     * them. A tall sheet does cover them, instead of pushing them up into the top
+     * controls and status bar. An open sheet covers more than the navigation bar,
+     * so they start to move only when a rising sheet reaches them.
      */
-    fun lift(sheet: Float): Int =
-        sheet.coerceIn(0f, (mapHeight - top - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)).roundToInt()
+    fun lift(sheet: Float): Int {
+        if (wide) return navBar
+        val highest = (mapHeight - top - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)
+        return maxOf(sheet.coerceIn(0f, highest).roundToInt(), navBar)
+    }
 
     /**
      * What is covered at each edge of the map, for the circle: at the bottom up
      * to the credits as seen (issue #46), or the sheet where it hides them.
      */
     fun circleInsets(sheet: Int): AreaInsets {
-        val underCredits = if (wide) navBar else maxOf(lift(sheet.toFloat()), navBar)
-        val creditsTop = underCredits + credits - with(density) { CREDITS_MARGIN.roundToPx() }
-        return AreaInsets(left = left, top = top, right = right, bottom = if (wide) creditsTop else maxOf(sheet, creditsTop))
+        val creditsTop = lift(sheet.toFloat()) + credits - with(density) { CREDITS_MARGIN.roundToPx() }
+        return AreaInsets(left = left, top = top, right = right, bottom = maxOf(sheet, creditsTop))
     }
 
     /** The my-location button, and the compass if it shows ([compass]). */
     fun cornerButtons(sheet: Int, compass: Boolean): List<CornerButton> = with(density) {
         val end = if (wide) right else 0
-        val bottom = if (wide) 0 else lift(sheet.toFloat())
+        val bottom = lift(sheet.toFloat())
         listOfNotNull(
             CornerButton(end + FAB_END.roundToPx(), bottom + FAB_BOTTOM.roundToPx(), FAB_SIZE.roundToPx()),
             CornerButton(end + COMPASS_END.roundToPx(), bottom + COMPASS_BOTTOM.roundToPx(), COMPASS_SIZE.roundToPx()).takeIf { compass },
