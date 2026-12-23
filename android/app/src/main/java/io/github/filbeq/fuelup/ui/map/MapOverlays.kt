@@ -3,6 +3,7 @@ package io.github.filbeq.fuelup.ui.map
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.filbeq.fuelup.map.AreaInsets
+import io.github.filbeq.fuelup.map.CircleFrame
 import io.github.filbeq.fuelup.map.CornerButton
 import kotlin.math.roundToInt
 
@@ -17,6 +18,12 @@ val CREDITS_MARGIN = 4.dp
 /** The compass: centred over the my-location button, 12 dp above it. */
 val COMPASS_END = FAB_END + (FAB_SIZE - COMPASS_SIZE) / 2
 val COMPASS_BOTTOM = FAB_BOTTOM + FAB_SIZE + 12.dp
+
+/** Room between the "near me" circle and what surrounds it: the edges of the free map, the credits, the my-location button, the compass. */
+const val CIRCLE_MARGIN_DP = 16
+
+/** Near me opens with its list on the header where the circle above two stations would be smaller than this across (issue #48). */
+val SMALLEST_CIRCLE = 100.dp
 
 /** Room the credits, the my-location button and the compass (and margins) need below the top controls. */
 private val LIFT_CLEARANCE = 200.dp
@@ -72,5 +79,22 @@ class MapOverlays(
             CornerButton(end + FAB_END.roundToPx(), bottom + FAB_BOTTOM.roundToPx(), FAB_SIZE.roundToPx()),
             CornerButton(end + COMPASS_END.roundToPx(), bottom + COMPASS_BOTTOM.roundToPx(), COMPASS_SIZE.roundToPx()).takeIf { compass },
         )
+    }
+
+    /**
+     * Whether near me opens with its list on the header instead of the first two
+     * stations, for the circle's sake: with the sheet at [two] the circle would be
+     * under [SMALLEST_CIRCLE] across, or have no room at all. [header], [two]: the
+     * sheet's heights at those stops, the same when nothing is listed; [mapWidth]:
+     * the map's. Never in the side panel, which doesn't cover the circle.
+     */
+    fun opensOnHeader(mapWidth: Int, header: Int, two: Int, compass: Boolean): Boolean {
+        if (wide || two <= header) return false
+        val insets = circleInsets(two)
+        // No room: CircleFrame would take the whole map, list included.
+        if (insets.top + insets.bottom >= mapHeight) return true
+        val margin = with(density) { CIRCLE_MARGIN_DP.dp.toPx() }
+        val square = CircleFrame.place(mapWidth, mapHeight, insets, cornerButtons(two, compass), margin)
+        return mapWidth - square.left - square.right < with(density) { SMALLEST_CIRCLE.toPx() }
     }
 }

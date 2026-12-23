@@ -41,6 +41,7 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -248,6 +249,14 @@ fun MapScreen(
     // An empty-map tap lowers the list to its header ("minimised"); the title,
     // a drag up or the my-location button bring it back. Kept across a station visit.
     var nearbyMinimised by rememberSaveable { mutableStateOf(false) }
+    // Near me is opening (the app's launch, the my-location button) and where its
+    // list stops, two stations or the header, isn't decided yet (issue #48). Once
+    // per opening, as soon as the list is measured; saved, so a rotation or
+    // anything later never decides again. Until then the sheet and the map wait.
+    var launchStopDecided by rememberSaveable { mutableStateOf(false) }
+    var buttonStopPending by rememberSaveable { mutableStateOf(false) }
+    val stopPending = buttonStopPending || (nearMe.openedAtLaunch && !launchStopDecided)
+    val decidingStop = stopPending && listShown && !areaOpen && !wide
     val nearbyListState = rememberLazyListState()
     // The sheet is expanded, or the side panel shows more than a collapsed sheet
     // would (it's scrolled): a rotation to the other layout keeps that.
@@ -269,12 +278,17 @@ fun MapScreen(
             )
         }
     }
+    val currentDecidingStop by rememberUpdatedState(decidingStop)
     // The selection too: a station tapped while the user's drag closes the sheet opens it again.
     LaunchedEffect(sheetWanted, selectedStationId, sheetState) {
         if (!sheetWanted) sheetExpanded = false
         if (sheetState == null) return@LaunchedEffect
         if (sheetWanted) {
-            if (sheetState.target == SheetStop.Hidden) sheetState.moveTo(SheetStop.Collapsed)
+            if (sheetState.target == SheetStop.Hidden) {
+                // Opens once, to the right stop. Not a key: a sheet already on its way isn't interrupted.
+                snapshotFlow { currentDecidingStop }.first { !it }
+                sheetState.moveTo(if (listShown && nearbyMinimised) SheetStop.Header else SheetStop.Collapsed)
+            }
         } else if (sheetState.target != SheetStop.Hidden) {
             sheetState.moveTo(SheetStop.Hidden)
         }
@@ -325,7 +339,9 @@ fun MapScreen(
     var missingSpot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The my-location button: near me open with a fresh position, the circle framed (#17 rules).
     val openNearMe = {
-        nearbyMinimised = false
+        // Two stations or the header: once the list is measured. A list on its header isn't raised first.
+        buttonStopPending = true
+        if (wide) nearbyMinimised = false
         missingSpot = null
         areaOpen = false
         areaMoved = false
@@ -403,7 +419,10 @@ fun MapScreen(
     var nearbyHeaderPx by remember { mutableIntStateOf(0) }
     var nearbyCollapsedPx by remember { mutableIntStateOf(0) }
     val navBarPx = WindowInsets.navigationBars.getBottom(density)
-    val collapsedPx = handleHeightPx + (if (listShown) nearbyCollapsedPx else headerHeightPx) + navBarPx
+    // While the list's stop is being decided the sheet stays as it was: the heights may be an earlier list's.
+    val heldCollapsedPx = remember { intArrayOf(0) }
+    val collapsedPx = if (decidingStop) heldCollapsedPx[0] else handleHeightPx + (if (listShown) nearbyCollapsedPx else headerHeightPx) + navBarPx
+    SideEffect { heldCollapsedPx[0] = collapsedPx }
 
     // The fuel choice panel (fuel, self/served, legend); kept open across rotation.
     var fuelPanelOpen by rememberSaveable { mutableStateOf(false) }
@@ -444,6 +463,7 @@ fun MapScreen(
         }
     }
     var mapHeightPx by remember { mutableIntStateOf(0) }
+    var mapWidthPx by remember { mutableIntStateOf(0) }
     // How much of the map the sheet covers right now; changes on every frame of a move.
     val sheetCoverPx = { (mapHeightPx - (sheetState?.top ?: Float.NaN)).let { if (it.isNaN()) 0f else it.coerceAtLeast(0f) } }
     // Where the side panel ends (window x, 0 when closed) and the map starts.
@@ -562,8 +582,19 @@ fun MapScreen(
         readingCache = readingCache,
         hasPrices = state.snapshot != null,
         wide = wide,
-        listMeasured = laidOutId === nearbyId,
+        listMeasured = laidOutId === nearbyId && !decidingStop,
     )
+    // The list is measured (always before the circle is framed): two stations, or the header if they leave the circle too little room.
+    val decideStop = {
+        nearbyMinimised = overlays().opensOnHeader(
+            mapWidth = mapWidthPx,
+            header = handleHeightPx + nearbyHeaderPx + navBarPx,
+            two = handleHeightPx + nearbyCollapsedPx + navBarPx,
+            compass = mapTurned,
+        )
+        launchStopDecided = true
+        buttonStopPending = false
+    }
     // Turning to the search while the circle waits: it isn't framed later either.
     LaunchedEffect(searchOpen) {
         if (searchOpen) autoCamera.dropWaitingCircle()
@@ -833,7 +864,10 @@ fun MapScreen(
                     nearbyCollapsedPx = collapsedPx
                 },
                 listId = if (area) AREA_LIST_ID else nearbyId,
-                onLaidOut = { laidOutId = it },
+                onLaidOut = {
+                    laidOutId = it
+                    if (it === nearbyId && stopPending) decideStop()
+                },
                 // The minimised side panel is just the header (the sheet hides the rows by its height).
                 showRows = !(wide && nearbyMinimised),
                 closeButton = closeButton,
@@ -867,6 +901,7 @@ fun MapScreen(
                     val bounds = it.boundsInWindow()
                     mapLeftPx = bounds.left
                     mapHeightPx = it.size.height
+                    mapWidthPx = it.size.width
                 },
         ) {
             MapLibreMap(
@@ -1090,9 +1125,6 @@ private const val STATION_ZOOM = 14.0
 
 /** The credits line and the my-location button above it, at the bottom of the free map. */
 private val BOTTOM_ROW = FAB_BOTTOM + FAB_SIZE
-
-/** Room between the "near me" circle and what surrounds it: the edges of the free map, the my-location button, the compass. */
-private const val CIRCLE_MARGIN_DP = 16
 
 /** The area list, for [NearbyList]'s heights: never the "near me" list. */
 private val AREA_LIST_ID = Any()

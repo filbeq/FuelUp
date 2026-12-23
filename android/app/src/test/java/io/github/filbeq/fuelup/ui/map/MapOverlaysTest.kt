@@ -3,6 +3,7 @@ package io.github.filbeq.fuelup.ui.map
 import androidx.compose.ui.unit.Density
 import io.github.filbeq.fuelup.map.CircleFrame
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
@@ -10,7 +11,7 @@ import kotlin.math.hypot
 /**
  * The near-me circle on many screens: whole, and 16 dp clear of the controls,
  * the list, the credits, the my-location button and the compass (issues #46,
- * #47). Where these are drawn is worked out here on its own, not with
+ * #47); and when the list opens on its header for it (#48). Where these are drawn is worked out here on its own, not with
  * [MapOverlays], so a wrong sum there fails.
  *
  * The heights are measured, in dp, on an Android 16 emulator (23 Dec 2026):
@@ -22,6 +23,7 @@ class MapOverlaysTest {
      * stations (drag handle included), the credits line with its margins.
      * [noRoom]: up to which screen height the circle doesn't fit above two
      * stations, with no bar / a gesture bar / three buttons (0 = it always fits).
+     * [onHeader]: the same for near me opening on the header (issue #48).
      */
     private data class Portrait(
         val width: Int,
@@ -30,35 +32,36 @@ class MapOverlaysTest {
         val header: Int,
         val two: Int,
         val credits: Int,
+        val onHeader: List<Int>,
         val noRoom: List<Int> = listOf(0, 0, 0),
     )
 
     private val portrait = listOf(
-        Portrait(360, 100, 152, 172, 318, 28), // English
-        Portrait(360, 100, 152, 172, 318, 44), // Italian, Self: the credits take two lines
-        Portrait(360, 100, 152, 192, 338, 44), // Italian, Served
-        Portrait(375, 100, 152, 172, 318, 28),
-        Portrait(393, 100, 152, 172, 318, 28),
-        Portrait(393, 100, 165, 172, 319, 28), // a Xiaomi phone's taller status bar
-        Portrait(411, 100, 152, 172, 318, 28),
-        Portrait(430, 100, 152, 172, 318, 28),
-        Portrait(360, 130, 180, 276, 497, 54, noRoom = listOf(765, 790, 815)),
-        Portrait(360, 130, 209, 276, 497, 54, noRoom = listOf(790, 815, 840)),
-        Portrait(360, 130, 209, 303, 524, 54, noRoom = listOf(820, 845, 870)),
-        Portrait(375, 130, 180, 276, 455, 54, noRoom = listOf(725, 745, 770)),
-        Portrait(375, 130, 209, 276, 455, 54, noRoom = listOf(755, 775, 800)),
-        Portrait(375, 130, 158, 276, 497, 54, noRoom = listOf(745, 770, 790)),
-        Portrait(375, 130, 209, 276, 497, 54, noRoom = listOf(795, 815, 845)),
-        Portrait(393, 130, 158, 217, 396, 54, noRoom = listOf(645, 665, 690)),
-        Portrait(393, 130, 180, 244, 423, 54, noRoom = listOf(690, 715, 740)),
-        Portrait(393, 130, 158, 276, 497, 54, noRoom = listOf(745, 770, 790)),
-        Portrait(393, 130, 209, 276, 497, 54, noRoom = listOf(795, 815, 845)),
-        Portrait(411, 130, 158, 217, 396, 54, noRoom = listOf(640, 665, 690)),
-        Portrait(411, 130, 158, 244, 423, 54, noRoom = listOf(670, 690, 715)),
-        Portrait(411, 130, 158, 217, 438, 54, noRoom = listOf(680, 705, 730)),
-        Portrait(411, 130, 158, 244, 465, 54, noRoom = listOf(710, 735, 755)),
-        Portrait(430, 130, 158, 190, 369, 54, noRoom = listOf(0, 640, 665)),
-        Portrait(430, 130, 158, 217, 396, 54, noRoom = listOf(645, 665, 690)),
+        Portrait(360, 100, 152, 172, 318, 28, onHeader = listOf(0, 0, 650)), // English
+        Portrait(360, 100, 152, 172, 318, 44, onHeader = listOf(0, 0, 650)), // Italian, Self: the credits take two lines
+        Portrait(360, 100, 152, 192, 338, 44, onHeader = listOf(0, 645, 670)), // Italian, Served
+        Portrait(375, 100, 152, 172, 318, 28, onHeader = listOf(0, 0, 645)),
+        Portrait(393, 100, 152, 172, 318, 28, onHeader = listOf(0, 0, 645)),
+        Portrait(393, 100, 165, 172, 319, 28, onHeader = listOf(0, 0, 660)), // a Xiaomi phone's taller status bar
+        Portrait(411, 100, 152, 172, 318, 28, onHeader = listOf(0, 0, 650)),
+        Portrait(430, 100, 152, 172, 318, 28, onHeader = listOf(0, 0, 645)),
+        Portrait(360, 130, 180, 276, 497, 54, onHeader = listOf(805, 830, 855), noRoom = listOf(765, 790, 815)),
+        Portrait(360, 130, 209, 276, 497, 54, onHeader = listOf(835, 860, 885), noRoom = listOf(790, 815, 840)),
+        Portrait(360, 130, 209, 303, 524, 54, onHeader = listOf(865, 885, 910), noRoom = listOf(820, 845, 870)),
+        Portrait(375, 130, 180, 276, 455, 54, onHeader = listOf(765, 790, 810), noRoom = listOf(725, 745, 770)),
+        Portrait(375, 130, 209, 276, 455, 54, onHeader = listOf(795, 815, 840), noRoom = listOf(755, 775, 800)),
+        Portrait(375, 130, 158, 276, 497, 54, onHeader = listOf(785, 810, 835), noRoom = listOf(745, 770, 790)),
+        Portrait(375, 130, 209, 276, 497, 54, onHeader = listOf(835, 860, 885), noRoom = listOf(795, 815, 845)),
+        Portrait(393, 130, 158, 217, 396, 54, onHeader = listOf(685, 705, 730), noRoom = listOf(645, 665, 690)),
+        Portrait(393, 130, 180, 244, 423, 54, onHeader = listOf(730, 755, 780), noRoom = listOf(690, 715, 740)),
+        Portrait(393, 130, 158, 276, 497, 54, onHeader = listOf(785, 810, 835), noRoom = listOf(745, 770, 790)),
+        Portrait(393, 130, 209, 276, 497, 54, onHeader = listOf(835, 860, 885), noRoom = listOf(795, 815, 845)),
+        Portrait(411, 130, 158, 217, 396, 54, onHeader = listOf(685, 710, 730), noRoom = listOf(640, 665, 690)),
+        Portrait(411, 130, 158, 244, 423, 54, onHeader = listOf(710, 735, 760), noRoom = listOf(670, 690, 715)),
+        Portrait(411, 130, 158, 217, 438, 54, onHeader = listOf(725, 750, 775), noRoom = listOf(680, 705, 730)),
+        Portrait(411, 130, 158, 244, 465, 54, onHeader = listOf(755, 775, 800), noRoom = listOf(710, 735, 755)),
+        Portrait(430, 130, 158, 190, 369, 54, onHeader = listOf(655, 680, 705), noRoom = listOf(0, 640, 665)),
+        Portrait(430, 130, 158, 217, 396, 54, onHeader = listOf(685, 705, 730), noRoom = listOf(645, 665, 690)),
     )
 
     /** Side panel layout: [top] from [width] up to the next one measured. [sideBar]: three buttons at the side, else a gesture bar or none. */
@@ -110,6 +113,34 @@ class MapOverlaysTest {
             if (narrow) assertTrue("$l, $w x $h, compass $compass: $circle", circle.clearance >= 7f)
             else assertTrue("$l, $w x $h, bar $bar, compass $compass: $circle", circle.fits)
         }
+    }
+
+    /** Issue #48: near me opens on the header where the circle above two stations is under 100 dp across or has no room, and only there. */
+    @Test
+    fun opensOnTheHeaderWhereTheCircleIsTooSmall() {
+        for (p in portrait) for ((i, bar) in BARS.withIndex()) for (compass in COMPASS) for (h in 640..930 step 5) {
+            val onHeader = opensOnHeader(p.width, h, p.top, bar, p.header, p.two, p.credits, compass)
+            assertEquals("$p, height $h, bar $bar, compass $compass", h <= p.onHeader[i], onHeader)
+            val room = h - p.top - p.two - bar
+            val two = place(p.width, h, p.top, navBar = bar, list = p.two, credits = p.credits, compass = compass)
+            // The same, from the circle itself (1 dp for rounding).
+            if (room > 0 && two.radius * 2 > 101) assertFalse("$p, height $h, bar $bar: $two", onHeader)
+            if (room <= 0 || two.radius * 2 < 99) assertTrue("$p, height $h, bar $bar: $two", onHeader)
+            // It is worth it: the circle gets larger.
+            if (onHeader && room > 0) {
+                val header = place(p.width, h, p.top, navBar = bar, list = p.header, credits = p.credits, compass = compass)
+                assertTrue("$p, height $h, bar $bar: $two, on the header $header", header.radius > two.radius)
+            }
+        }
+    }
+
+    @Test
+    fun neverOnTheHeaderBesideTheSidePanelOrWithNothingListed() {
+        for (l in landscape) for (h in 360..430 step 5) {
+            assertFalse("$l, height $h", opensOnHeader(l.width, h, l.top, 0, header = 160, two = 306, credits = 28, wide = true))
+        }
+        // No station in the radius: the header is all there is.
+        assertFalse(opensOnHeader(360, 640, 209, 48, header = 400, two = 400, credits = 54))
     }
 
     /** Issue #46: 393 x 785 dp, three buttons; and the Redmi, 393 x 873 dp, no bar. */
@@ -178,6 +209,24 @@ class MapOverlaysTest {
         button(end = 16, bottom = 40, size = 56)
         if (compass) button(end = 24, bottom = 108, size = 40)
         return Circle(r, gaps.min())
+    }
+
+    /** The app's decision; [header] and [two] without the [navBar] under them. */
+    private fun opensOnHeader(
+        width: Int,
+        height: Int,
+        top: Int,
+        navBar: Int,
+        header: Int,
+        two: Int,
+        credits: Int,
+        compass: Boolean = false,
+        wide: Boolean = false,
+    ): Boolean {
+        val density = 2.75f
+        fun px(dp: Int) = Math.round(dp * density)
+        val overlays = MapOverlays(Density(density), px(height), px(top), px(if (wide) 376 else 0), 0, px(navBar), px(credits), wide)
+        return overlays.opensOnHeader(px(width), px(header + navBar), px(two + navBar), compass)
     }
 
     private companion object {
