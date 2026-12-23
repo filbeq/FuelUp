@@ -89,7 +89,6 @@ import io.github.filbeq.fuelup.data.isDark
 import io.github.filbeq.fuelup.map.AreaInsets
 import io.github.filbeq.fuelup.map.CameraCommand
 import io.github.filbeq.fuelup.map.CameraMove
-import io.github.filbeq.fuelup.map.CornerButton
 import io.github.filbeq.fuelup.map.CurrentMapProvider
 import io.github.filbeq.fuelup.map.LabelLanguage
 import io.github.filbeq.fuelup.map.MapCamera
@@ -543,22 +542,17 @@ fun MapScreen(
     var bearing by remember { mutableFloatStateOf(0f) }
     var tilt by remember { mutableFloatStateOf(0f) }
     val mapTurned by remember { derivedStateOf { minOf(bearing, 360f - bearing) > TURNED_DEGREES || tilt > TURNED_DEGREES } }
-    // How far the credits and the buttons at the bottom right are lifted for a
-    // sheet covering [coveredPx], so it doesn't cover them. A tall sheet does
-    // cover them, instead of pushing them up into the top controls and status bar.
-    val liftPx = { coveredPx: Float ->
-        coveredPx.coerceIn(0f, (mapHeightPx - topControlsPx - with(density) { LIFT_CLEARANCE.toPx() }).coerceAtLeast(0f)).roundToInt()
-    }
-    // The my-location button, and the compass if it shows, once the sheet covers [sheetPx].
-    val cornerButtons = { sheetPx: Int ->
-        with(density) {
-            val right = if (wide) safeRightPx else 0
-            val bottom = if (wide) 0 else liftPx(sheetPx.toFloat())
-            listOfNotNull(
-                CornerButton(right + FAB_END.roundToPx(), bottom + FAB_BOTTOM.roundToPx(), FAB_SIZE.roundToPx()),
-                CornerButton(right + COMPASS_END.roundToPx(), bottom + COMPASS_BOTTOM.roundToPx(), COMPASS_SIZE.roundToPx()).takeIf { mapTurned },
-            )
-        }
+    // Where the credits and buttons over the map are (read when needed: the measured sizes change).
+    val overlays = {
+        MapOverlays(
+            density = density,
+            mapHeight = mapHeightPx,
+            top = topControlsPx,
+            left = if (wide) panelCoverPx else safeLeftPx,
+            right = safeRightPx,
+            navBar = navBarPx,
+            wide = wide,
+        )
     }
     val space = circleSpace(
         located = nearMe.status == NearMeStatus.Located,
@@ -596,13 +590,8 @@ fun MapScreen(
                 position.lat,
                 position.lon,
                 radiusKm.toDouble(),
-                insets = AreaInsets(
-                    left = if (wide) panelCoverPx else safeLeftPx,
-                    top = topControlsPx,
-                    right = safeRightPx,
-                    bottom = if (wide) navBarPx else sheetPx,
-                ),
-                buttons = cornerButtons(sheetPx),
+                insets = overlays().circleInsets(sheetPx),
+                buttons = overlays().cornerButtons(sheetPx, compass = mapTurned),
                 marginDp = CIRCLE_MARGIN_DP,
             ),
         )
@@ -971,7 +960,7 @@ fun MapScreen(
             // move the credits beside the side panel. At least above the system's
             // navigation bar: an open sheet covers more than that, so they start to
             // move only when a rising sheet reaches them.
-            val aboveSheet = Modifier.offset { IntOffset(0, -maxOf(liftPx(sheetCoverPx()), navBarPx)) }
+            val aboveSheet = Modifier.offset { IntOffset(0, -maxOf(overlays().lift(sheetCoverPx()), navBarPx)) }
             val besidePanel = Modifier.offset { IntOffset(maxOf(panelShownPx, safeLeftPx), -navBarPx) }
             MapAttributionBar(
                 onClick = onOpenAbout,
@@ -1089,15 +1078,6 @@ private enum class SheetContent { None, Station, NearMe, Area }
 
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
-/** The my-location button (Material's regular size) above the credits line, at the right edge. */
-private val FAB_SIZE = 56.dp
-private val FAB_END = 16.dp
-private val FAB_BOTTOM = 40.dp
-
-/** The compass: centred over the my-location button, 12 dp above it. */
-private val COMPASS_END = FAB_END + (FAB_SIZE - COMPASS_SIZE) / 2
-private val COMPASS_BOTTOM = FAB_BOTTOM + FAB_SIZE + 12.dp
-
 /** Zoom at which stations show one by one (clusters end at 13). */
 private const val STATION_ZOOM = 14.0
 
@@ -1109,9 +1089,6 @@ private const val CIRCLE_MARGIN_DP = 16
 
 /** The area list, for [NearbyList]'s heights: never the "near me" list. */
 private val AREA_LIST_ID = Any()
-
-/** Room the credits, the my-location button and the compass (and margins) need below the top controls. */
-private val LIFT_CLEARANCE = 200.dp
 
 /** Rotation or tilt (degrees) from which the map counts as turned: the compass shows. */
 private const val TURNED_DEGREES = 0.5f
