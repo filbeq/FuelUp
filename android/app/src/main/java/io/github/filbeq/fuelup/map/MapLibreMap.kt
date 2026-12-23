@@ -191,11 +191,14 @@ fun MapLibreMap(
     onWatchedVisible: (Boolean) -> Unit,
     /** Latest camera move asked for, or null. */
     cameraCommand: CameraCommand?,
+    /** A [CameraMove.FitPoints] has ended, also with nothing to move; not called if the user or another move cut it short. */
+    onPointsFramed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val currentOnCameraIdle = rememberUpdatedState(onCameraIdle)
+    val currentOnPointsFramed = rememberUpdatedState(onPointsFramed)
     val currentColors = rememberUpdatedState(stationColors)
     val currentOnStationClick = rememberUpdatedState(onStationClick)
     val currentOnMapTapEmpty = rememberUpdatedState(onMapTapEmpty)
@@ -330,7 +333,7 @@ fun MapLibreMap(
 
     LaunchedEffect(cameraCommand) {
         val move = cameraCommand?.move ?: return@LaunchedEffect
-        mapView.getMapAsync { map -> moveCamera(map, move, mapView.width, mapView.height) }
+        mapView.getMapAsync { map -> moveCamera(map, move, mapView.width, mapView.height) { currentOnPointsFramed.value() } }
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -385,7 +388,7 @@ private fun isInFreeArea(map: MapLibreMap, point: Pair<Double, Double>, width: I
     return KeepInView.inside(screen.x, screen.y, width, height, insets, RING_RADIUS_DP * Resources.getSystem().displayMetrics.density)
 }
 
-private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: Int) {
+private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: Int, onPointsFramed: () -> Unit) {
     val density = Resources.getSystem().displayMetrics.density
     when (move) {
         is CameraMove.FitCircle -> {
@@ -426,7 +429,16 @@ private fun moveCamera(map: MapLibreMap, move: CameraMove, width: Int, height: I
                 // Set every time, like Show: a circle fit leaves its own padding behind.
                 .padding(padding[0].toDouble(), padding[1].toDouble(), padding[2].toDouble(), padding[3].toDouble())
                 .build()
-            map.animateCamera(CameraUpdateFactory.newCameraPosition(position))
+            // Not the camera's "idle" event: after a drag that cuts the move short, that comes
+            // before "the user moved" and the list would open for the wrong place (issue #35).
+            map.animateCamera(
+                CameraUpdateFactory.newCameraPosition(position),
+                object : MapLibreMap.CancelableCallback {
+                    override fun onCancel() = Unit
+
+                    override fun onFinish() = onPointsFramed()
+                },
+            )
         }
         CameraMove.ResetNorth -> {
             val position = CameraPosition.Builder(map.cameraPosition).bearing(0.0).tilt(0.0).build()

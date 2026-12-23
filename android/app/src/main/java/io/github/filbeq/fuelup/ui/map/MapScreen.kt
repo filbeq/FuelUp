@@ -226,7 +226,7 @@ fun MapScreen(
     // Asks the map for the ground in its free part.
     val viewport = remember { MapViewport() }
     // A municipality from the search, waiting for the camera to frame it.
-    var pendingTown by remember { mutableStateOf<Municipality?>(null) }
+    var pendingTown by remember { mutableStateOf<Pair<Long, Municipality>?>(null) }
 
     // At start-up the prices saved on the phone are still being read (~1 s).
     val readingCache = state.snapshot == null && state.status == DataStatus.ReadingCache
@@ -721,18 +721,19 @@ fun MapScreen(
     // Every time the camera stops: a municipality just framed gets its list;
     // a list that said "zoom in" fills in once the area is small enough.
     val onCameraStopped = {
-        val town = pendingTown
-        when {
-            town != null -> areaNow()?.let {
-                pendingTown = null
-                showArea(it, town)
-            }
-            areaOpen && listedArea?.tooLarge == true -> areaNow()?.takeIf { !it.tooLarge }?.let { showArea(it, null) }
+        if (areaOpen && listedArea?.tooLarge == true) areaNow()?.takeIf { !it.tooLarge }?.let { showArea(it, null) }
+    }
+    // The searched town is framed: list it, unless the user has turned to something else since.
+    val onTownFramed = {
+        val pending = pendingTown
+        pendingTown = null
+        if (pending != null && autoCamera.stillWanted(pending.first)) {
+            areaNow()?.let { showArea(it, pending.second) }
         }
     }
     // A municipality from the search: leave the station, frame all its stations
     // above where the list will be, then list the stations in that frame
-    // (nearby towns' too) once the camera stops.
+    // (nearby towns' too) once the camera is there.
     val openMunicipality = { municipality: Municipality ->
         missingSpot = null
         if (selectedStationId != null) leaveStation()
@@ -740,7 +741,7 @@ fun MapScreen(
         scope.launch {
             awaitSheetSettled()
             if (!autoCamera.stillWanted(request)) return@launch
-            pendingTown = municipality
+            pendingTown = request to municipality
             moveCamera(
                 CameraMove.FitPoints(
                     municipality.mainStations().map { doubleArrayOf(it.lat, it.lon) },
@@ -750,9 +751,6 @@ fun MapScreen(
                     leftPx = panelCoverPx,
                 ),
             )
-            // No camera stop (the frame was already on screen): list what's in view.
-            delay(AREA_FIT_TIMEOUT_MS)
-            if (pendingTown === municipality) onCameraStopped()
         }
     }
 
@@ -932,6 +930,7 @@ fun MapScreen(
                 watchedInsets = stationInsets,
                 onWatchedVisible = { selectedVisible = it },
                 cameraCommand = cameraCommand,
+                onPointsFramed = onTownFramed,
                 modifier = Modifier.fillMaxSize(),
             )
             // A faint wash of the map's own tone under the status bar, so place
@@ -1122,9 +1121,6 @@ private const val SHEET_SETTLE_TIMEOUT_MS = 1_500L
  * settles (in a restored app, the prices must be loaded first: ~1.6 s).
  */
 private const val KEEP_IN_VIEW_WINDOW_MS = 5_000L
-
-/** Longest wait for the camera to stop on a searched municipality before listing what's in view. */
-private const val AREA_FIT_TIMEOUT_MS = 2_000L
 
 /** Height of [SearchAreaButton], to line it up with the my-location button. */
 private val SEARCH_AREA_BUTTON_HEIGHT = 40.dp
