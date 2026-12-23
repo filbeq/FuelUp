@@ -1,5 +1,6 @@
 package io.github.filbeq.fuelup.ui.map
 
+import android.content.SharedPreferences
 import io.github.filbeq.fuelup.PerfLog
 import io.github.filbeq.fuelup.data.DataSource
 import io.github.filbeq.fuelup.data.FavoritesStore
@@ -10,6 +11,7 @@ import io.github.filbeq.fuelup.data.FuelChoice
 import io.github.filbeq.fuelup.data.FuelChoiceStore
 import io.github.filbeq.fuelup.data.FuelKind
 import io.github.filbeq.fuelup.data.MemoryPrefs
+import io.github.filbeq.fuelup.data.SlowFirstSave
 import io.github.filbeq.fuelup.data.PriceRanking
 import io.github.filbeq.fuelup.data.ServiceMode
 import io.github.filbeq.fuelup.data.StationRepository
@@ -80,6 +82,8 @@ class MapViewModelTest {
         fetcher: Fetcher = Fetcher { throw IOException("no network in tests") },
         now: Instant = NOW,
         rankDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        choicePrefs: SharedPreferences = MemoryPrefs(saved),
+        ioDispatcher: CoroutineDispatcher = io.asCoroutineDispatcher(),
     ): MapViewModel {
         val dir = File(tmp.root, "data")
         if (cache) {
@@ -91,9 +95,9 @@ class MapViewModelTest {
         val repository = StationRepository(dir, fetcher = fetcher, clock = { now })
         return MapViewModel(
             lazyRepository = lazy { repository },
-            choiceStore = FuelChoiceStore(MemoryPrefs(saved)),
+            choiceStore = FuelChoiceStore(choicePrefs),
             lazyFavoritesStore = lazy { FavoritesStore(MemoryPrefs()) },
-            ioDispatcher = io.asCoroutineDispatcher(),
+            ioDispatcher = ioDispatcher,
             rankDispatcher = rankDispatcher,
             scope = CoroutineScope(SupervisorJob() + main),
         )
@@ -349,6 +353,18 @@ class MapViewModelTest {
         val withPrices = states.filter { it.snapshot != null }
         assertTrue(withPrices.isNotEmpty())
         withPrices.forEach { assertPricesAreOf(it.rankedChoice, it) }
+    }
+
+    /** Two quick taps: the last fuel is the one saved, even if the first save is slow (issue #38). */
+    @Test
+    fun theLastOfTwoQuickFuelsIsSaved() {
+        val prefs = SlowFirstSave()
+        val vm = viewModel(emptyMap(), choicePrefs = prefs, ioDispatcher = Dispatchers.IO)
+        runBlocking(main) { vm.setChoice(DIESEL) }
+        prefs.awaitFirst()
+        runBlocking(main) { vm.setChoice(FuelChoice(FuelKind.LPG, ServiceMode.SERVED)) }
+        prefs.awaitBoth()
+        assertEquals(FuelKind.LPG, FuelChoiceStore(prefs).load().fuel)
     }
 
     private companion object {

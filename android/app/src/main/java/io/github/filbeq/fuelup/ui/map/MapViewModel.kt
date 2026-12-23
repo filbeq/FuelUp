@@ -177,7 +177,7 @@ class MapViewModel(
         if (choice == _state.value.choice) return
         _state.update { it.copy(choice = choice) }
         viewModelScope.launch {
-            withContext(ioDispatcher) { choiceStore.save(choice) }
+            withContext(saveDispatcher) { choiceStore.save(choice) }
             // No data yet: the start-up ranks the prices for the choice it finds.
             val snapshot = _state.value.snapshot ?: return@launch
             rerank(snapshot, choice)

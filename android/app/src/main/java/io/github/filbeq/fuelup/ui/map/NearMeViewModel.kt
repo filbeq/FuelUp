@@ -80,6 +80,9 @@ class NearMeViewModel(application: Application) : AndroidViewModel(application) 
     val state: StateFlow<NearMeState> = _state.asStateFlow()
     private var locateJob: Job? = null
 
+    // One save at a time, in order: a quick second choice must not be overwritten by the first (issue #38).
+    private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     fun setRadius(radiusKm: Int) {
         _state.update { it.copy(radiusOverrideKm = null) }
         updateSettings(_state.value.settings.copy(radiusKm = radiusKm))
@@ -89,7 +92,7 @@ class NearMeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun updateSettings(settings: NearbySettings) {
         _state.update { it.copy(settings = settings) }
-        viewModelScope.launch(Dispatchers.IO) { settingsStore.save(settings) }
+        viewModelScope.launch(saveDispatcher) { settingsStore.save(settings) }
     }
 
     /** "My location" tapped: open the panel; the screen then asks for the permission if needed. */

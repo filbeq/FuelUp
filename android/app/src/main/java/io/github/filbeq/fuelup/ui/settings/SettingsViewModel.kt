@@ -35,6 +35,9 @@ class SettingsViewModel(private val store: AppSettingsStore) : ViewModel() {
     private val _settings = MutableStateFlow(store.load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    // One save at a time, in order: a quick second choice must not be overwritten by the first (issue #38).
+    private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     fun setTheme(theme: ThemeMode) {
         update { it.copy(theme = theme) }
         // Recreates the screen in the new mode.
@@ -59,7 +62,7 @@ class SettingsViewModel(private val store: AppSettingsStore) : ViewModel() {
     private fun update(change: (AppSettings) -> AppSettings) {
         _settings.update(change)
         val saved = _settings.value
-        viewModelScope.launch(Dispatchers.IO) { store.save(saved) }
+        viewModelScope.launch(saveDispatcher) { store.save(saved) }
     }
 
     companion object {

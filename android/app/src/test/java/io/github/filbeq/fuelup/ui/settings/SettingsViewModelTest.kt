@@ -4,6 +4,7 @@ import io.github.filbeq.fuelup.data.AppSettings
 import io.github.filbeq.fuelup.data.AppSettingsStore
 import io.github.filbeq.fuelup.data.MapStyleMode
 import io.github.filbeq.fuelup.data.ReadOnlyPrefs
+import io.github.filbeq.fuelup.data.SlowFirstSave
 import io.github.filbeq.fuelup.data.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -22,5 +23,17 @@ class SettingsViewModelTest {
         val store = AppSettingsStore(ReadOnlyPrefs(mapOf("theme" to "LIGHT", "mapStyle" to "DARK")))
         val viewModel = SettingsViewModel(store)
         assertEquals(AppSettings(ThemeMode.LIGHT, MapStyleMode.DARK), viewModel.settings.value)
+    }
+
+    /** Two quick taps: the last choice is the one saved, even if the first save is slow (issue #38). */
+    @Test
+    fun theLastOfTwoQuickChoicesIsSaved() {
+        val prefs = SlowFirstSave()
+        val viewModel = SettingsViewModel(AppSettingsStore(prefs))
+        viewModel.setMapStyle(MapStyleMode.LIGHT)
+        prefs.awaitFirst()
+        viewModel.setMapStyle(MapStyleMode.DARK)
+        prefs.awaitBoth()
+        assertEquals(MapStyleMode.DARK, AppSettingsStore(prefs).load().mapStyle)
     }
 }
