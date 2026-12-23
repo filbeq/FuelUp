@@ -101,6 +101,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
+ * The user's answer to the permission request: true if the approximate or the
+ * precise position is allowed. Null = no answer: a second tap asks again while
+ * the dialog is still open, and Android answers that request at once with an
+ * empty result; the real answer comes later (issue #32).
+ */
+internal fun locationAnswer(result: Map<String, Boolean>): Boolean? = if (result.isEmpty()) null else result.values.any { it }
+
+/**
  * The first-run tutorial (issue #19): six pages, each with one part of the app
  * drawn by its own component on a drawn stand-in of the map ([DrawnMap]), so
  * they follow the theme, the map style and the language. Only the fuel panel
@@ -135,7 +143,7 @@ fun TutorialScreen(
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         // Refused: the app simply starts, without near me or a message (the user said no).
-        onDone(result.values.any { it })
+        locationAnswer(result)?.let(onDone)
     }
     val useLocation = {
         val granted = LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
