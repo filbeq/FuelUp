@@ -762,9 +762,15 @@ The favourite of 14 Dec was missing before this test: no code path removes one
 by itself, and the update kept one, so it counts as removed by hand or kept in
 FuelUp Dev.
 
-0.4.1 (bug fixes only, code done and pushed 2026-12-23, not yet tagged or
-released; notes in `release-notes/0.4.1.md`): #29–#38 and #40. Rules that came
-from them, details in DEVELOPMENT.md:
+Release 0.4.1 (2026-12-23, bug fixes only): #29–#38 and #40. Tag `v0.4.1`,
+GitHub pre-release by the workflow, same certificate (`a518a687…`). Before the
+tag: the measure build (R8) tried on the phone as FuelUp Dev, no crash; update
+over the published 0.4.0 on a temporary API 36 emulator with the signed dry-run
+APK (every file inside identical to the published APK's): favourite, fuel, theme
+and prices kept, no crash. The release checklist was not repeated on the
+published APK. To confirm by the owner: the real update notice on the 0.4.0 of
+the phone (left there on purpose), then the update itself. Rules that came
+from the fixes, details in DEVELOPMENT.md:
 - `MapUiState.prices` holds the prices with their fuel; lists, station details
   and search show `rankedChoice`, only the fuel button and panel show `choice`.
 - A re-ordered list goes to its top after a user choice, or if it was there;
