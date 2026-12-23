@@ -762,7 +762,7 @@ The favourite of 14 Dec was missing before this test: no code path removes one
 by itself, and the update kept one, so it counts as removed by hand or kept in
 FuelUp Dev.
 
-0.4.1 (bug fixes only, code done 2026-12-23, not yet pushed, tagged or
+0.4.1 (bug fixes only, code done and pushed 2026-12-23, not yet tagged or
 released; notes in `release-notes/0.4.1.md`): #29–#38 and #40. Rules that came
 from them, details in DEVELOPMENT.md:
 - `MapUiState.prices` holds the prices with their fuel; lists, station details
@@ -780,9 +780,10 @@ animation slowed down; #34 can't be provoked on a device.
 Milestones (open issues): 0.4.2 (start-up and rendering performance, no new
 features): #14, #22, #27 (TalkBack actions on the list handle), #28 (stations
 drawn far from their municipality, right province), #39, #43 (open list comes
-back lowered after Android closes the app); 0.5.0: #8, #23, #41 ("Search this
-area" with no list open), #42 (lower prices "to verify" said at the top of a
-list); no milestone: #24 and the others. Then the rest of step 8 (see the
+back lowered after Android closes the app), #44; 0.5.0: #8, #23, #41 ("Search
+this area" with no list open), #42 (lower prices "to verify" said at the top of
+a list), #45 (a listed station hidden in a group outside the near-me circle);
+no milestone: #24 and the others. Then the rest of step 8 (see the
 backlog below).
 
 Done for 0.4.0: #7 (2026-12-22): see "Update notice"; checked on the phone with
@@ -847,7 +848,7 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 ### Open issues (known, not yet fixed)
 
 - A swipe that starts in the last pixels of the sheet's way down can be lost
-  (DEVELOPMENT.md "Sheet behaviour").
+  (DEVELOPMENT.md "Sheet behaviour"): #44.
 - TalkBack on the sheet's handle: position and double tap are read; the expand
   and collapse actions weren't found by the owner, so reaching the header
   position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.
