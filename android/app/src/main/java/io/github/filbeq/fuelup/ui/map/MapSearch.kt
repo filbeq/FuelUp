@@ -103,17 +103,18 @@ fun MapSearchExpanded(
     val inputField = @Composable { SearchInput(searchBarState, textFieldState) }
     val colors = SearchBarDefaults.colors(containerColor = floatingSurfaceColor())
     val content = @Composable {
-        // The expanded bar is a separate window: without this, text with no
-        // explicit colour (names, prices) is Compose's default black, unreadable
-        // in the dark theme.
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            SearchResultsList(ready, query, results, choice, ranking, brands, favorites, position, onMunicipalityClick, onStationClick)
-        }
+        SearchResultsList(ready, query, results, choice, ranking, brands, favorites, position, onMunicipalityClick, onStationClick)
     }
-    if (docked) {
-        ExpandedDockedSearchBar(state = searchBarState, inputField = inputField, colors = colors) { content() }
-    } else {
-        ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField, colors = colors) { content() }
+    // The expanded bar is a separate window. Without this, around the whole of it,
+    // text with no explicit colour (names, prices) is Compose's default black, and
+    // Material, which picks the status bar icons of that window from the same
+    // colour, always makes them dark: both unreadable in the dark theme (issue #30).
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        if (docked) {
+            ExpandedDockedSearchBar(state = searchBarState, inputField = inputField, colors = colors) { content() }
+        } else {
+            ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField, colors = colors) { content() }
+        }
     }
 }
 
