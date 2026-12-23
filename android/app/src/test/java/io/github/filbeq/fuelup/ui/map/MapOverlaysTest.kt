@@ -8,12 +8,110 @@ import org.junit.Test
 import kotlin.math.hypot
 
 /**
- * The near-me circle: whole, and 16 dp clear of the controls,
+ * The near-me circle on many screens: whole, and 16 dp clear of the controls,
  * the list, the credits, the my-location button and the compass (issues #46,
  * #47). Where these are drawn is worked out here on its own, not with
  * [MapOverlays], so a wrong sum there fails.
+ *
+ * The heights are measured, in dp, on an Android 16 emulator (23 Dec 2026):
+ * petrol, Self and Served, Italian and English; equal ones listed once.
  */
 class MapOverlaysTest {
+    /**
+     * The top controls (status bar included), the list on its header and on two
+     * stations (drag handle included), the credits line with its margins.
+     * [noRoom]: up to which screen height the circle doesn't fit above two
+     * stations, with no bar / a gesture bar / three buttons (0 = it always fits).
+     */
+    private data class Portrait(
+        val width: Int,
+        val font: Int,
+        val top: Int,
+        val header: Int,
+        val two: Int,
+        val credits: Int,
+        val noRoom: List<Int> = listOf(0, 0, 0),
+    )
+
+    private val portrait = listOf(
+        Portrait(360, 100, 152, 172, 318, 28), // English
+        Portrait(360, 100, 152, 172, 318, 44), // Italian, Self: the credits take two lines
+        Portrait(360, 100, 152, 192, 338, 44), // Italian, Served
+        Portrait(375, 100, 152, 172, 318, 28),
+        Portrait(393, 100, 152, 172, 318, 28),
+        Portrait(393, 100, 165, 172, 319, 28), // a Xiaomi phone's taller status bar
+        Portrait(411, 100, 152, 172, 318, 28),
+        Portrait(430, 100, 152, 172, 318, 28),
+        Portrait(360, 130, 180, 276, 497, 54, noRoom = listOf(765, 790, 815)),
+        Portrait(360, 130, 209, 276, 497, 54, noRoom = listOf(790, 815, 840)),
+        Portrait(360, 130, 209, 303, 524, 54, noRoom = listOf(820, 845, 870)),
+        Portrait(375, 130, 180, 276, 455, 54, noRoom = listOf(725, 745, 770)),
+        Portrait(375, 130, 209, 276, 455, 54, noRoom = listOf(755, 775, 800)),
+        Portrait(375, 130, 158, 276, 497, 54, noRoom = listOf(745, 770, 790)),
+        Portrait(375, 130, 209, 276, 497, 54, noRoom = listOf(795, 815, 845)),
+        Portrait(393, 130, 158, 217, 396, 54, noRoom = listOf(645, 665, 690)),
+        Portrait(393, 130, 180, 244, 423, 54, noRoom = listOf(690, 715, 740)),
+        Portrait(393, 130, 158, 276, 497, 54, noRoom = listOf(745, 770, 790)),
+        Portrait(393, 130, 209, 276, 497, 54, noRoom = listOf(795, 815, 845)),
+        Portrait(411, 130, 158, 217, 396, 54, noRoom = listOf(640, 665, 690)),
+        Portrait(411, 130, 158, 244, 423, 54, noRoom = listOf(670, 690, 715)),
+        Portrait(411, 130, 158, 217, 438, 54, noRoom = listOf(680, 705, 730)),
+        Portrait(411, 130, 158, 244, 465, 54, noRoom = listOf(710, 735, 755)),
+        Portrait(430, 130, 158, 190, 369, 54, noRoom = listOf(0, 640, 665)),
+        Portrait(430, 130, 158, 217, 396, 54, noRoom = listOf(645, 665, 690)),
+    )
+
+    /** Side panel layout: [top] from [width] up to the next one measured. [sideBar]: three buttons at the side, else a gesture bar or none. */
+    private data class Landscape(val width: Int, val upTo: Int, val font: Int, val sideBar: Int, val top: Int)
+
+    private val landscape = listOf(
+        Landscape(640, 780, 100, 48, 152),
+        Landscape(785, 870, 100, 48, 136),
+        Landscape(785, 870, 100, 48, 152),
+        Landscape(873, 930, 100, 48, 88),
+        Landscape(640, 780, 100, 0, 152),
+        Landscape(785, 930, 100, 0, 88),
+        Landscape(640, 780, 130, 48, 158),
+        Landscape(785, 870, 130, 48, 158),
+        Landscape(873, 925, 130, 48, 94),
+        Landscape(873, 925, 130, 48, 139),
+        Landscape(873, 925, 130, 48, 158),
+        Landscape(930, 930, 130, 48, 94),
+        Landscape(640, 780, 130, 0, 158),
+        Landscape(785, 870, 130, 0, 139),
+        Landscape(785, 870, 130, 0, 158),
+        Landscape(873, 930, 130, 0, 94),
+    )
+
+    @Test
+    fun portraitTwoStations() {
+        for (p in portrait) for ((i, bar) in BARS.withIndex()) for (compass in COMPASS) for (h in 640..930 step 5) {
+            val circle = place(p.width, h, p.top, navBar = bar, list = p.two, credits = p.credits, compass = compass)
+            assertEquals("$p, height $h, bar $bar, compass $compass: $circle", h > p.noRoom[i], circle.fits)
+        }
+    }
+
+    @Test
+    fun portraitHeader() {
+        for (p in portrait) for (bar in BARS) for (compass in COMPASS) for (h in 640..930 step 5) {
+            val circle = place(p.width, h, p.top, navBar = bar, list = p.header, credits = p.credits, compass = compass)
+            // The only header that is too tall: smallest phone, three buttons, large text, "Benzina · Servito".
+            val noRoom = p.width == 360 && p.header == 303 && bar == 48 && h <= 650
+            assertEquals("$p, height $h, bar $bar, compass $compass: $circle", !noRoom, circle.fits)
+        }
+    }
+
+    @Test
+    fun besideTheSidePanel() {
+        for (l in landscape) for (bar in if (l.sideBar > 0) listOf(0) else listOf(0, 24)) for (compass in COMPASS) for (w in l.width..l.upTo step 5) for (h in 360..430 step 5) {
+            val circle = place(w, h, l.top, navBar = bar, sideBar = l.sideBar, credits = if (l.font == 100) 28 else 33, wide = true, compass = compass)
+            // Three buttons at the side of the narrowest screens: the buttons over the map leave less than 16 dp, never less than 8.
+            val narrow = l.sideBar > 0 && w <= if (compass) 660 else 650
+            if (narrow) assertTrue("$l, $w x $h, compass $compass: $circle", circle.clearance >= 7f)
+            else assertTrue("$l, $w x $h, bar $bar, compass $compass: $circle", circle.fits)
+        }
+    }
+
     /** Issue #46: 393 x 785 dp, three buttons; and the Redmi, 393 x 873 dp, no bar. */
     @Test
     fun clearOfTheCredits() {
@@ -83,6 +181,8 @@ class MapOverlaysTest {
     }
 
     private companion object {
+        /** No bar, a gesture bar, three buttons. */
+        val BARS = listOf(0, 24, 48)
         val COMPASS = listOf(false, true)
     }
 }
