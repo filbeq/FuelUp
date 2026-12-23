@@ -82,6 +82,15 @@ private const val PEEK_ROWS = 2
 class AreaListInfo(val place: String?, val tooLarge: Boolean, val fromCentre: Boolean)
 
 /**
+ * Whether a list whose rows changed goes to its first row (issue #29): when the
+ * user's choices behind it changed (from [before] to [now]), or when it was
+ * there already ([atTop]). Null = no prices yet: a list coming back after a
+ * rotation or a restored app is not a new choice, and keeps its scroll.
+ */
+internal fun listGoesToTop(before: String?, now: String?, atTop: Boolean): Boolean =
+    atTop || (before != null && now != null && before != now)
+
+/**
  * "Near you": the stations within the chosen radius that sell [choice],
  * cheapest (or nearest) first. Only the header (title, order, radius) is
  * fixed; every row is in one scrolling list ([listState]).

@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -507,18 +508,22 @@ fun MapScreen(
         }
     }
 
-    // A user choice re-orders or replaces the list (order, radius, fuel/mode, a
-    // new area): show its new first rows. The rows are keyed by station, so the
-    // list would otherwise keep the old first visible station in view (issue #3).
-    // Saved, so a rotation keeps the scroll; a station visit or a new position
-    // changes nothing here, so Back finds the list as it was.
-    val listChoices = "${nearMe.settings.sort} ${nearMe.radiusKm} ${state.choice} ${listedAreaCorners?.contentToString()}"
-    var listedChoices by rememberSaveable { mutableStateOf(listChoices) }
-    LaunchedEffect(listChoices) {
-        if (listChoices != listedChoices) {
-            listedChoices = listChoices
-            nearbyListState.scrollToItem(0)
-        }
+    // What re-orders the list: a choice of the user (fuel, order, radius, area) shows
+    // its first rows; anything else (new prices, a fresher position) only if the
+    // first row was in view (issue #29). The rows are keyed by station, so by
+    // itself the list keeps its first visible station in view, wherever that goes.
+    // Saved, so a rotation or a restored app keeps the scroll. The fuel is that of
+    // the rows, not the one just picked: null until there are prices.
+    val listChoices = state.prices?.choice?.let { fuel ->
+        "${nearMe.settings.sort} $fuel ${if (areaOpen) listedAreaCorners?.contentToString() else nearMe.radiusKm}"
+    }
+    var listedChoices by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not a LaunchedEffect: that would run after the new rows had been drawn once in the old place.
+    DisposableEffect(listChoices, if (areaOpen) areaStations else nearby) {
+        val atTop = nearbyListState.firstVisibleItemIndex == 0 && nearbyListState.firstVisibleItemScrollOffset == 0
+        if (listGoesToTop(listedChoices, listChoices, atTop)) nearbyListState.requestScrollToItem(0)
+        if (listChoices != null) listedChoices = listChoices
+        onDispose { }
     }
 
     // The list now to be shown, and the last one laid out: until they are the same,
