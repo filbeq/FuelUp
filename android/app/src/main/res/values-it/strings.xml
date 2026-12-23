@@ -158,7 +158,7 @@
     <string name="near_me_title">Vicino a te</string>
     <string name="near_me_locating">Ricerca della posizione…</string>
     <string name="near_me_located">La tua posizione (± %1$s)</string>
-    <string name="near_me_denied">FuelUp usa la tua posizione solo per mostrarti i distributori vicini, e solo quando lo chiedi. Non lascia mai il telefono. La mappa funziona anche senza.</string>
+    <string name="near_me_denied">FuelUp usa la tua posizione solo per mostrarti i distributori vicini. Non lascia mai il telefono. La mappa funziona anche senza.</string>
     <string name="near_me_denied_permanently">L\'accesso alla posizione è disattivato per FuelUp. Per vedere i distributori vicini, consenti la posizione nelle impostazioni dell\'app (basta quella approssimativa). La mappa funziona anche senza.</string>
     <string name="near_me_location_off">La localizzazione è disattivata sul telefono. Attivala per vedere i distributori vicini.</string>
     <string name="near_me_unavailable">Non è stato possibile trovare la tua posizione. Riprova tra poco, magari con il Wi-Fi attivo.</string>
