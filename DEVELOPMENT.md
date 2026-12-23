@@ -560,7 +560,10 @@ start-up has read the cache, a card takes the date pill's place:
   button; with less than 180 dp left (its margins included) the fuel button
   goes under it, on the right. Wide: in the pill's place, centred between gear
   and fuel button, at most 480 dp. The fuel button stays usable: a fuel picked
-  during the download is the one ranked when the prices arrive. `topControlsPx`
+  during the download is the one ranked when the prices arrive, also if it is
+  picked while they are being ranked (issue #31): `MapUiState.prices` holds the
+  prices together with the fuel they are for (`rankedChoice`), which lists,
+  station details and search show; only the fuel button follows the tap at once. `topControlsPx`
   includes the card, so camera fits keep clear of it.
 - TalkBack: the text line is a polite live region and stays one node in every
   state, so a phase change is announced; the percent text is hidden from it
@@ -767,7 +770,9 @@ row: "Indietro" / "Back" (from page 2), page dots centred, "Avanti" / "Next"
   at the top while the download runs), framed again when the list is
   measured, unless the user moved the map meanwhile ("Cerca in questa zona"
   then). Refused: the tutorial closes, the app starts as usual (no panel, no
-  denial message). The launch fix (permission already granted at start) is
+  denial message). A second tap while the dialog is open asks again, and Android
+  answers that one at once with an empty result: ignored (`locationAnswer`,
+  issue #32), the real answer still comes. The launch fix (permission already granted at start) is
   separate and unchanged, so with the permission already granted "Inizia
   senza posizione" also opens on the user, list on its first two stations, as any start.
 - **Replay** (issue #25): Settings → "Rivedi il tutorial" / "Replay the
@@ -1178,7 +1183,9 @@ clear of the my-location button and the compass. 16 dp was chosen on phone
 screenshots over 24 and 32. The free map isn't known until the new list has
 been measured, so the circle waits for it and is framed once. Before, it was
 framed with the previous sheet's height: with no station in 5 km, 105 px of it
-were under the list. With no prices yet (first download) it is framed at once
+were under the list. It also waits for the position itself: while it is being
+found only an earlier one is known, and in the side panel layout, or with no
+prices yet, the map went there first (issue #36). With no prices yet (first download) it is framed at once
 on an estimate, and again when the list is there.
 
 *Cost of waiting*, measure build on the test phone, 15 + 15 launches in
@@ -1220,8 +1227,9 @@ silent on the test phone. Without permission the app works as before; refused,
 refused for good (button to the app's settings page), location off (button to
 location settings) and "no position" each get an explanation in the sheet.
 
-**Position** (`data/UserLocation.kt`). One fix per tap, no tracking, through
-the platform `LocationManager` (no Google Play services):
+**Position** (`data/UserLocation.kt`). Read at launch (above; only if already
+allowed) and once per tap of the button, no tracking, through the platform
+`LocationManager` (no Google Play services):
 
 1. A last known position at most **2 minutes** old is used at once.
 2. Otherwise the fused, network and (if precise is allowed) GPS sources are
@@ -1251,6 +1259,17 @@ distance, prices "to verify" always last) or by distance (ties by price).
 Radius and sort are saved in `SharedPreferences`. Each row shows the price
 class in icon and words, price, brand, distance (whole km when the fix is
 worse than 500 m), a motorway badge and the report age.
+
+**What a re-ordered list shows** (issue #29, `listGoesToTop`). The rows are
+keyed by station, so by itself a `LazyColumn` keeps its first visible station in
+view and new, better ones end up hidden above it. So: a choice of the user (fuel,
+order, radius, another area) goes to the first row; new prices or a fresher
+position do too if the list was at its top; a list scrolled down isn't moved.
+The fuel in that rule is the one of the prices shown, not the one just picked:
+the rows change a moment after the tap. A rotation or a restored app goes from
+"no prices yet" to the saved fuel, which isn't a new choice: the scroll is kept.
+`requestScrollToItem` is called as the new rows are applied (`DisposableEffect`,
+not `LaunchedEffect`), so the old place never shows for a frame.
 
 **Sheet behaviour.** Tapping a row opens that station (collapsed, with the
 chosen fuel); Back returns to the list. Tapping empty map leaves the selected
@@ -1284,6 +1303,22 @@ kept by the owner after trying them):
   the header.
 - Nothing listed: no header position, one step down closes.
 - On rows, a drag down scrolls the list to its top first, then moves the sheet.
+
+*One gesture, one release* (issue #33). Compose calls `onPostFling` even when
+`onPreFling` has taken the whole speed; released there again, at speed 0, a sheet
+flicked open by a row went back down. `SheetScroll` remembers that it has let go.
+
+*The slide ends when the sheet arrives* (issue #40). While it slides, a touch
+belongs to the sheet (`startDragImmediately`, as in Material), so a slide must not
+outlast what is seen: its spring took 0.2 to 0.3 s more to come to rest, and a
+sheet let go at the top slid "from the top to the top" for 0.45 s, taking the next
+swipe from the list. `moveTo` stops within half a pixel of the stop, or past it.
+Known and left: a swipe made while the sheet is still moving goes to the sheet,
+and one that starts in the last pixels of its way down can be lost.
+
+To test: `adb shell input swipe` needs ~0.3 s to start, so overlap two commands to
+touch a moving sheet; the first very short swipe after a start may arrive with no
+measurable speed and do nothing.
 
 TalkBack: the handle says where the sheet is ("First stations"), a double tap
 opens one step (closes from the full list), and the code gives it the actions
@@ -1327,9 +1362,12 @@ Only once, because that height depends on the number of rows. So the station
 count can change just after the list opens.
 
 - **Municipality search:** the town's stations are framed above where the list
-  will be, then the list shows that frame once the camera stops (so nearby
+  will be, then the list shows that frame once the camera is there (so nearby
   towns' stations in the frame are listed; misfiled ones left out of the frame
-  are not). The title says "Around …", never just the town.
+  are not). "There" is the end of that camera move (`CancelableCallback.onFinish`,
+  also called with nothing to move), with nothing else asked for since. Not the
+  "idle" event: when a drag cuts the move short, MapLibre sends that *before* "the
+  user moved" (issue #35). The title says "Around …", never just the town.
 - **Search this area:** the list never changes while the map moves. After the
   user drags, pinches or taps a cluster with a list open (the area list, or
   "near me" with a position, also minimised), a button appears above the list,
@@ -1439,6 +1477,9 @@ bar. Settings and About keep their own top bar with Back.
 - **Status bar:** its icons follow the map (dark icons on the light map,
   light on the dark one; the app theme while Settings or About is open), over
   a faint wash of the map's own tone so place names don't mix with the clock.
+  The full-screen search is a window of its own: Material picks its icons from
+  `LocalContentColor`, so that is set around the whole of it (issue #30; it
+  shows with the app dark and Android light).
 - **Insets:** controls and side panel keep clear of the status bar, the camera
   cutout and a side navigation bar. The fully expanded sheet stops just below
   the status bar; a tall sheet covers the credits and the my-location button

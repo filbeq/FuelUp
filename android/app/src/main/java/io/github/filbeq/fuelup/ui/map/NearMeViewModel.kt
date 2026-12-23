@@ -55,8 +55,9 @@ data class NearMeState(
 }
 
 /**
- * The "my location" feature: one position per tap (no tracking). The
- * permission dialog itself is shown by the screen, which reports the answer.
+ * The "my location" feature: a position at launch, if already allowed, and one
+ * per tap (no tracking). The permission dialog itself is shown by the screen,
+ * which reports the answer.
  */
 class NearMeViewModel(application: Application) : AndroidViewModel(application) {
     private val locator = UserLocator(application)

@@ -631,7 +631,7 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
   - The app works fully without it. Refused, refused for good (button to the
     app's settings page), location off (button to location settings) and
     "no position" each get a localized explanation in the sheet.
-  - Position: one fix per tap (no tracking), platform `LocationManager` (no
+  - Position: at launch if already allowed, and one fix per tap (no tracking), platform `LocationManager` (no
     Google Play services), racing fused/network/GPS (GPS only if precise is
     allowed), 20 s timeout, recent last-known fix used first. Kept in memory
     only; never saved or sent.
@@ -752,7 +752,7 @@ the published APK, no crash: update over 0.3.1 (firstInstallTime, a favourite,
 fuel, theme, map style, language, radius, order and prices kept, no tutorial),
 then every item of DEVELOPMENT.md "Release test checklist", compass and tilt
 by the owner's fingers. The day's prices had come straight from MIMIT. Found,
-not fixed: #29 (a list at its top hides better stations when it is re-ordered)
+fixed in 0.4.1: #29 (a list at its top hides better stations when it is re-ordered)
 and #30 (dark status bar icons on the dark search screen, also in 0.3.1).
 Not verified on the release app: first start without prices and refusing the
 location permission (would touch the owner's data; done with FuelUp Dev);
@@ -762,12 +762,28 @@ The favourite of 14 Dec was missing before this test: no code path removes one
 by itself, and the update kept one, so it counts as removed by hand or kept in
 FuelUp Dev.
 
-Milestones (open issues): next is 0.4.1 (start-up and rendering performance,
-no new features): #14, #22, #27 (TalkBack actions on the list handle), #28
-(stations drawn far from their municipality, right province), #29 and #30
-(see "Release 0.4.0"); 0.5.0: #8, #23;
-no milestone: #24 and the others. Then the rest of step 8 (see the backlog
-below). User-visible changes go in `release-notes/0.4.1.md`.
+0.4.1 (bug fixes only, code done 2026-12-23, not yet pushed, tagged or
+released; notes in `release-notes/0.4.1.md`): #29–#38 and #40. Rules that came
+from them, details in DEVELOPMENT.md:
+- `MapUiState.prices` holds the prices with their fuel; lists, station details
+  and search show `rankedChoice`, only the fuel button and panel show `choice`.
+- A re-ordered list goes to its top after a user choice, or if it was there;
+  a rotation or a restored app is not a choice (`listGoesToTop`).
+- The sheet is let go once per gesture and its slide ends when it arrives.
+- Nothing is framed while the position is being found (`circleSpace`), and a
+  town's list opens on the end of its own camera move, not on "idle".
+- Choices are saved one at a time, in order (`limitedParallelism(1)`).
+Checked with failing-first unit tests (not #29's scroll, #30, #35, #37: no UI
+tests), on the phone and on an API 36 emulator. #35 was reproduced only with the
+animation slowed down; #34 can't be provoked on a device.
+
+Milestones (open issues): 0.4.2 (start-up and rendering performance, no new
+features): #14, #22, #27 (TalkBack actions on the list handle), #28 (stations
+drawn far from their municipality, right province), #39, #43 (open list comes
+back lowered after Android closes the app); 0.5.0: #8, #23, #41 ("Search this
+area" with no list open), #42 (lower prices "to verify" said at the top of a
+list); no milestone: #24 and the others. Then the rest of step 8 (see the
+backlog below).
 
 Done for 0.4.0: #7 (2026-12-22): see "Update notice"; checked on the phone with
 the test server and the real API (DEVELOPMENT.md "Update notice"). Phones on 0.3.1
@@ -830,8 +846,8 @@ https://github.com/filbeq/FuelUp/issues/4#issuecomment-6352768261
 
 ### Open issues (known, not yet fixed)
 
-- The near-me and area lists can hide the cheapest station above the first row
-  after a fuel change, new prices or a fresher position: #29.
+- A swipe that starts in the last pixels of the sheet's way down can be lost
+  (DEVELOPMENT.md "Sheet behaviour").
 - TalkBack on the sheet's handle: position and double tap are read; the expand
   and collapse actions weren't found by the owner, so reaching the header
   position with TalkBack is unconfirmed (DEVELOPMENT.md "Sheet behaviour"): #27.
