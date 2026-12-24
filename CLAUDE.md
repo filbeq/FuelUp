@@ -9,7 +9,14 @@ later: build everything as if it will be published.
 - The owner is not an Android developer. Prefer simple, conventional solutions
   over clever ones, explain non-obvious decisions briefly, and keep every change
   small enough to be tested on a real phone before moving on.
-- Finish each step with a working build and a commit before starting the next.
+- Non-trivial work: plan first, wait for the owner's OK. If a fix grows beyond the
+  plan, stop and say so. Finish each step with a working build and a commit before
+  starting the next. App code is pushed only after a report and the owner's OK.
+- Reports say what was reproduced, how a fix is known to work, and what stays
+  unverified.
+- Limits for measurements are set before measuring. Speed is measured on the
+  measure build only (DEVELOPMENT.md "Measuring start-up").
+- When in doubt about safety or data: warn, don't hide.
 - Whenever a rule filters data or what the UI shows (cleaning, fuel choice,
   ranking, search), count what it leaves out entirely and look at a few examples
   before accepting it (#23 came from a filter whose exclusions were never
@@ -48,6 +55,7 @@ later: build everything as if it will be published.
   PRs, commits, files): no real name, contact details or email drafts. Keep
   drafts as local files outside the repo for the owner. Use the handle filbeq.
   The repo is public: no local paths or device serials in files either.
+- Issues: facts only; no places, station names or screenshots of the owner's area.
 - `gh` is installed and logged in as filbeq (scopes `repo`, `workflow`): start
   workflows (`gh workflow run`), watch them (`gh run watch`) and read full logs
   (`gh run view --log`) from here.
@@ -84,6 +92,8 @@ UI:
   the teal near-me circle (`ui-style.md`).
 - Colour is never the only signal: every price class has its own shape and words.
 - Every text in `strings.xml`, English and Italian; nothing hard-coded.
+- UI texts: one idea, a title and at most one very short line. No filler, no answers
+  to questions nobody asked. Same for release notes.
 
 Identity:
 - Name "FuelUp" and package `io.github.filbeq.fuelup` never change, on the Play
@@ -101,8 +111,8 @@ the phone". Read it before the first adb command of a session.
   daily app, installed from a GitHub Release) and "FuelUp Dev"
   (`io.github.filbeq.fuelup.debug`, `installDebug`). All tests use FuelUp Dev:
   every `run-as`, `am start`, `am force-stop`, `pm` command names the `.debug` id.
-- Never install over, clear or uninstall the release app; a release build is
-  tested only when the owner asks, after a snapshot.
+- Never install over, clear, uninstall or downgrade the release app; a release
+  build is tested only when the owner asks, after a snapshot.
 - Before testing, snapshot the real state (app settings, language, rotation, font
   scale, radios) and restore exactly that afterwards (never assume values), then
   diff.
@@ -111,7 +121,12 @@ the phone". Read it before the first adb command of a session.
   DEVELOPMENT.md "Tablet emulator").
 - Tests that download data run on Wi-Fi only: check `settings get global wifi_on`
   first and ask the owner if it is off.
-- Screenshots show the owner's area: keep them local, don't publish them.
+- Every visual change: screenshots in light and dark, at 100% and 130% font; a
+  screen recording when something moves. They show the owner's area: keep them
+  local, don't publish them.
+- Layout changes: check the three screens of DEVELOPMENT.md "Release test
+  checklist" on an emulator, not only the owner's phone.
+- TalkBack only with the owner present, off right after; then check auto-rotate.
 - Before pushing code: `./gradlew test lint assembleRelease` in `android/`,
   `python3 -m unittest` in `pipeline/`.
 - Background waits: never `pgrep -f` a string that is also in the waiting command
