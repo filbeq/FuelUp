@@ -49,3 +49,8 @@ Thumbs.db
 *.hprof
 *.apks
 android/app/release/
+
+# --- Claude Code ---
+# Only the project's rules are shared; settings and local state stay private.
+.claude/*
+!.claude/rules/
