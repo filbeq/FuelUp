@@ -1129,6 +1129,7 @@ M itself moved between 410 and 451 ms). Median (min–max), ms:
   picked; near-me order and radius are read when `NearMeViewModel` is created).
 - Not tried: starting the block only after the first frame.
 
+### Fuel choice and price colours
 
 **Fuel choice.** The button on the right of the map shows the current choice
 and opens a bottom sheet with tiles for the standard product of each type
@@ -1539,7 +1540,9 @@ bar. Settings and About keep their own top bar with Back.
   framed below the controls; a tapped station under the panel's place or the
   controls is panned just enough to come out.
 
-**Tablet emulator** (no tablet needed): with the SDK command-line tools,
+### Tablet emulator
+
+No tablet needed: with the SDK command-line tools,
 
 ```sh
 sdkmanager "system-images;android-36;google_apis;x86_64" emulator
@@ -1547,7 +1550,7 @@ avdmanager create avd -n fuelup_tablet -k "system-images;android-36;google_apis;
 emulator -avd fuelup_tablet
 ```
 
-Build with `x86_64` (see above). `adb emu geo fix` didn't reach the app's
+Build with `x86_64` ("Fuel choice and price colours", last paragraph). `adb emu geo fix` didn't reach the app's
 location sources there; a test provider does (for a second position run only the
 last command: adding the provider again loses the app's pending request):
 
@@ -1724,8 +1727,9 @@ uses to accept an update is derived from it: `MAJOR × 10000 + MINOR × 100 +
 PATCH` (0.1.0 → 100, 1.2.3 → 10203), so it grows with every release. While
 `MAJOR` is 0 the GitHub Release is marked as a pre-release.
 
-- PATCH: fixes only. MINOR: new features. MAJOR: 1.0.0 for the first stable
-  (Play Store) version.
+- MINOR + 1, PATCH back to 0: any new user-visible feature. PATCH + 1: only bug
+  fixes and/or performance improvements. MAJOR stays 0 until the owner decides
+  1.0.0 (stable app, or the first Play Store release).
 - Never reuse or lower a version: phones refuse to install a lower
   `versionCode` over a higher one.
 

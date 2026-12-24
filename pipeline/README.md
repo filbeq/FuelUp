@@ -68,7 +68,7 @@ https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati
 | Stations with no valid price | Dropped |
 | Prices older than 8 days (some date back to 2013) | Dropped |
 | Prices dated more than 1 day after the data date | Dropped |
-| Implausible prices (e.g. 0.100, 8.888) | Dropped; bounds per fuel type in `prices.py` |
+| Implausible prices (e.g. 0.100, 8.888) | Dropped; bounds per fuel type in `Prices.kt` |
 | Malformed price rows | Dropped |
 | Duplicate price (same station, fuel name, self/served) | Newest kept |
 | Fuel name never seen before | Typed by keyword (or `OTHER`), kept, logged |
