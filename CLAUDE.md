@@ -51,43 +51,6 @@ diesel only as HVO or another non-standard product were hidden.
   (ViewModel + StateFlow). Package `io.github.filbeq.fuelup`, app name FuelUp.
   Debug builds: id `io.github.filbeq.fuelup.debug`, name "FuelUp Dev", "DEV"
   badge on the icon (`src/debug/res`), installed next to the release app.
-- Wide layout (step 8.3): when the window is >= 600 dp wide (Material width
-  class medium+, `isWideWindow()` in `ui/WindowSize.kt`, needs
-  `material3-adaptive`), the station details and the near-me list are a side
-  panel (`ui/map/SidePanel.kt`) instead of the bottom sheet: left, 360 dp
-  (320 tried on the phone in landscape: rows wrapped, fewer fitted), floating
-  over the full-size map, height follows content (minimised list = header
-  card), × in each header (= Back). Width decides, not orientation; portrait
-  phones keep the sheet unchanged. Back: station → list → closed. Camera moves
-  take the panel into account (`leftPx`; `CameraMove.Reveal` pans a tapped
-  station out from under it). Credits move right of the panel; the date pill
-  centres in the free map. Rotation keeps content, scroll and minimised state;
-  the sheet's state is built from MapScreen's saved `sheetExpanded` (not the
-  sheet's own saver, which restored stale values after a stay in landscape);
-  a scrolled panel comes back as an expanded sheet. A selected station that was
-  in the free map before a rotation is panned back into view after it, smallest
-  move, same zoom (issue #16, DEVELOPMENT.md "Wide screens"); one the user had
-  moved away stays away. Settings/About content is
-  capped at 600 dp, centred (`Modifier.readableWidth()`).
-  MapLibre gotchas found here: a circle fit leaves camera padding behind (so
-  `Show` sets its padding explicitly), and `scrollBy` doesn't end in a
-  camera-idle event (the camera saved for rotation misses it): use
-  `animateCamera`.
-- Full-screen map (step 8.4): no top bar on the map screen (Settings and About
-  keep theirs, with Back); the map runs edge to edge under the status bar.
-  Top controls (`ui/map/MapTopControls.kt`): since step 8.5 the search bar
-  with the gear beside it, then date pill and fuel button (see "Search").
-  Status bar: icons follow the map's darkness (app
-  theme while Settings/About is on top) over a faint scrim in the map's tone;
-  icon colour alone was tried, place names clashed with the clock. Insets:
-  controls and side panel use `safeDrawing` (status bar, cutout, side
-  navigation bar); the expanded sheet stops 8 dp below the status bar; a tall
-  sheet covers the credits and location button instead of lifting them into
-  the controls; with nothing open they and the compass clear a bottom
-  navigation bar (lift = max of sheet and bar). Camera moves take `topControlsPx` (status bar included);
-  `Reveal` also moves a tapped station down out from under the controls.
-  A plain `Box` replaced the wide layout's `Scaffold`: Material text colour
-  must then be set explicitly on translucent surfaces (`contentColor`).
 - Search (step 8.5): offline, over the data on the phone (no geocoding):
   stations by name/brand/address/municipality/province, and municipalities
   (`data/StationSearch.kt`, rules in DEVELOPMENT.md "Search"). Every typed
@@ -120,23 +83,6 @@ diesel only as HVO or another non-standard product were hidden.
   The stations dropped for misplaced coordinates (~25–40 a day) are not searchable
   (owner's choice for now; adding them = new optional `unlocated` key, no
   schema bump, fixture regenerated).
-- Area list (step 8.9, issue #1): the near-me list (`NearbyList` + an
-  `AreaListInfo`) for a part of the map (`data/MapArea.kt`: four corners of
-  the free area above a collapsed list / beside the panel, Mercator
-  point-in-quad). Opened by a municipality search ("Around Pisa (PI)": nearby
-  towns' stations in the frame are listed, so never just the town's name) or
-  "Search this area" ("In this area"). Never changes live: a user move (drag,
-  pinch, cluster tap) with a list open (area, or near me located, also
-  minimised) shows the button above the list, level with the FAB (wide: centred
-  in the free map). Limit: area's longer side ≤ 80 km (`MAX_SIDE_KM`), a size
-  not a zoom (Rome frames at z8.8; tablets); larger → "zoom in to see prices",
-  fills in by itself once small enough. Header: no radius chips, sort switch on
-  its own line; "distances from the centre of the area" when no position and
-  Distance order. Rows: municipality + distance when known. Exclusive with near
-  me; FAB switches back; the launch fix doesn't replace an open area list.
-  The area is read from the map when needed (`MapViewport`), never kept from
-  a camera stop, and once more after a new list is laid out (issue #20).
-  Measurements and test tips in DEVELOPMENT.md "Area list".
 - Favourites (step 8.6): star (`IconToggleButton`, outline/filled, ink blue,
   never yellow) after the station name in the sheet/panel. Listed when the
   search opens with an empty query, above the hint (`ui/map/FavoritesList.kt`),
@@ -163,15 +109,6 @@ diesel only as HVO or another non-standard product were hidden.
   (`data/PlaceNames.kt`, "Reggio nell'Emilia"); station names and addresses
   as MIMIT writes them. 9 names in the data differ from ISTAT's spelling,
   listed in DEVELOPMENT.md; no hard-coded exceptions.
-- Station sheet: our own non-modal `ui/map/MapSheet.kt` (issue #26; replaced
-  `BottomSheetScaffold`, which has no header position; same look, station rule
-  copied from Material; map stays interactive). Settling rules and thresholds
-  only in `SheetSettle` (kept by the owner after trying them); why and rules in
-  DEVELOPMENT.md "Sheet behaviour". Collapsed = name + main prices, with Navigate on the price's line (step
-  8.7), expanded = details. Back: expanded →
-  collapsed → closed. "Navigate" uses a `geo:` intent (any navigation app,
-  no Google dependency). Stations at identical coordinates link to each
-  other in the collapsed sheet (their markers overlap).
 - Fuel filter (step 6): standard product per type; Self/Servito only for petrol
   and diesel (LPG/methane/LNG are ~90–97% served-only); stations not selling the
   choice are hidden (not greyed); choice saved in SharedPreferences, read when
@@ -204,36 +141,12 @@ diesel only as HVO or another non-standard product were hidden.
   fuel in `PriceRanking.THRESHOLDS`. Colours never depend on the visible area.
 - Colour-blind safety: every class has a distinct marker shape and the sheet
   says it in words; colour is never the only signal.
-- Clusters (step 6c): radius by station count 9/12/16/21/27 dp (2–9, 10–49,
-  50–199, 200–999, 1000+), 30% fill with a solid 2 dp outline, label with a
-  halo, grouping radius 40 px (constants in `StationLayers`). Cluster colour is
-  its own pair (`ClusterColorLight` dark blue on the light map,
-  `ClusterColorDark` pale blue on the dark map): it follows the map's darkness,
-  not the app theme. On the dark map its colour is only moderately different
-  from the grey "average" marker (ΔE ≈ 11); the form (translucent ring + "da"
-  label vs small solid disc) keeps them apart.
 - Theme: fixed FuelUp light/dark palette, light or dark per the Theme setting
   (system default unless chosen in Settings); no dynamic colour.
   The window theme sets `android:forceDarkAllowed="false"` (issue #5): MIUI's
   "dark mode for apps" (and Android 10+ force dark) recoloured Compose text
   near-white on light surfaces in the light theme; MIUI honours the opt-out
   (checked on the phone).
-- Compass (step 8.8): MapLibre's own compass is off (it sat under the search
-  bar, untappable). Our `ui/map/CompassButton.kt`: 40 dp round button, same
-  surface and 2 dp shadow as the other controls, centred 12 dp above the
-  my-location FAB and moving with it (`fabPlace`: lifted above the sheet,
-  beside a side navigation bar); shown only while bearing or tilt > 0.5°
-  (fade); needle north half ink blue (never red), turned at draw time (no
-  recomposition per frame); tap = `CameraMove.ResetNorth` (bearing 0, tilt 0,
-  400 ms). Label "Reset to north" / "Riorienta a nord". `LIFT_CLEARANCE`
-  200 dp so a tall sheet covers the compass rather than pushing it into the
-  top controls. adb can't rotate or tilt the map: tested with a temporary
-  long-press listener that turns it (DEVELOPMENT.md "Full-screen map").
-- Saved camera (issue #21): `MapCamera` = view centre, zoom, bearing, tilt
-  (the Saver still loads the old 3 values); a rebuilt map starts from all of
-  them and reports bearing/tilt once, so the compass shows. The pan of
-  `BringIntoView`/`Reveal` moves the target in projected metres: a pan in
-  screen pixels falls short on a tilted map.
 - Floating surfaces (step 8.7): search bar, gear, date pill, fuel button,
   bottom sheet and side panel share `floatingSurfaceColor()` (`ui/theme/Theme.kt`):
   white (`surfaceContainerLowest`) in the light theme, `surfaceContainerHigh`
@@ -256,33 +169,6 @@ diesel only as HVO or another non-standard product were hidden.
   Exception (owner's decision, 2026-12-22): the near-me radius circle, its
   centre dot and the accuracy disc are teal (`LocationColor*`: `#0F5C63` on the
   light map, `#9BE3E6` on the dark one). Nothing else in the UI may be teal or green because of it.
-- Maps: MapLibre Native for Android (`org.maplibre.gl:android-sdk`) wrapped in
-  Compose with `AndroidView` around `MapView`, kept in a single file. Chosen
-  over the `maplibre-compose` wrapper, which is pre-1.0 with frequent breaking
-  releases; reconsider once it reaches 1.0.
-- Tiles: OpenFreeMap vector styles (`liberty` light, `fiord` dark), no API key.
-  `fiord` replaced `dark` (too hard to read on a phone) after comparing all five
-  OpenFreeMap styles in the dark app theme (liberty, bright, positron, dark, fiord).
-  Style URLs and attribution live in one place (`map/MapProvider.kt`,
-  `CurrentMapProvider`) so the provider (e.g. MapTiler) can be swapped by
-  changing a single constant. A provider that needs a key must keep it out of git.
-  Each style's background colour (copied from its `background` layer) is the
-  MapView's `foregroundLoadColor`, shown until its first frame; MapLibre's
-  default beige was the light flash before the dark map (issue #9, seen on
-  screen recordings).
-- Clustering (step 4): 24k points, clustering is mandatory. Use MapLibre's
-  built-in GeoJSON source clustering (`GeoJsonOptions().withCluster(true)`),
-  not per-marker annotations.
-- Cluster labels (step 6d): the station count inside the circle; the "from"
-  price in a rounded pill (surface fill, cluster-colour outline, stretchable
-  image + `icon-text-fit`) under the circle, shown only where there is room.
-  Pills avoid each other and an invisible collision box over 60% of every
-  circle (100% hid most prices at national zoom). Tapping a pill zooms like
-  the circle.
-- Map attribution: "© OpenStreetMap contributors" plus the tile provider
-  (OpenFreeMap, © OpenMapTiles) always visible in a corner of the map (OSMF
-  guidelines), and listed with links in the About screen. MapLibre's own
-  attribution button and logo are disabled to avoid duplicates.
 - No API keys or secrets are needed by the app.
 - Data (issue #4, 0.3.0): at most one refresh a day, cached on device, works
   offline from cache, shows the data date and a clear error state. Two
@@ -370,77 +256,6 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     (e.g. `1,849 €/l` vs `€1.849/l`, and `1,794 €/kg` for methane)
   - fuel type labels come from string resources keyed by the enum;
     station names/addresses stay as provided by MIMIT
-- Launch (step 8.7): if the location permission is already granted, the app
-  opens on the user (never asks at launch): a last-known fix up to 10 min old
-  at once, else a fresh one (20 s); 5 km circle framed for that view only
-  (`radiusOverrideKm`, the saved radius stays for the button; a chip clears
-  it), list on its first two stations (issue #26), or on its header (see "Near me", #48). The circle waits for the
-  list and is framed once: map on the user 0.52 s later than before (901 →
-  1423 ms), accepted by the owner; don't undo it for speed. Nothing shown while locating, failures
-  silent. After a last-known fix a fresh fix follows in the background: it
-  updates position, list and search distances, and re-frames only if it moved
-  > 500 m (`Nearby.movedEnough`) and the user hasn't moved the map (see
-  "Automatic camera moves"). Once per
-  fresh start (not after rotation). Debug log: `launch fix` in FuelUpPerf.
-- Automatic camera moves (issue #17, `ui/map/AutoCamera.kt`, unit-tested): the
-  latest user action wins. A move made later than asked for (position found,
-  list measured when the first download ends, sheet settled) is dropped if the
-  user has moved the map (gesture, cluster tap) or picked another place since;
-  then "Search this area" shows. Location button and another radius ask again.
-  State saved across rotation. Any new non-immediate camera move must use it.
-- "Near me" (step 7):
-  - Permission: asked only when the my-location button (a regular-size FAB,
-    bottom right of the map, lifted above the sheet) is tapped; foreground only, never
-    background. Approximate and precise are requested together: on Android
-    12+ the user picks (approximate is enough). Approximate-only was tried
-    first, but on Android ≤ 11 such apps can't use GPS and the network source
-    alone stayed silent on the test phone.
-  - The app works fully without it. Refused, refused for good (button to the
-    app's settings page), location off (button to location settings) and
-    "no position" each get a localized explanation in the sheet.
-  - Position: at launch if already allowed, and one fix per tap (no tracking), platform `LocationManager` (no
-    Google Play services), racing fused/network/GPS (GPS only if precise is
-    allowed), 20 s timeout, recent last-known fix used first. Kept in memory
-    only; never saved or sent.
-  - Drawn honestly: a translucent disc of the reported accuracy plus a small
-    centre mark (no precise-looking dot); the search radius as a
-    circle (thin dashed line, very light fill); the camera fits it whole and centred between the top
-    controls and the sheet, 16 dp clear, also of the FAB, compass and credits
-    (`map/CircleFrame.kt`, `CIRCLE_MARGIN_DP`; what covers the map:
-    `ui/map/MapOverlays.kt`, tested on many screens by `MapOverlaysTest`).
-    Where the circle above two stations would be under 100 dp across
-    (`SMALLEST_CIRCLE`, issue #48), near me opens on the list's header, at launch
-    and with the button: `MapOverlays.opensOnHeader`, decided once per opening,
-    before the framing; nothing later lowers a list. Never in the side panel.
-    Teal, by the map's darkness (`LocationColor*`; exception under
-    "Palette"); the disc has no outline, the dot a white ring.
-    The camera fits the circle only for a new fix or radius while "near me" is
-    open (last fit saved across rotation); the saved camera is the view's
-    centre, since after a fit MapLibre keeps the padding in the camera target. Disc and circle lie under the
-    stations; the centre mark is a symbol above them, so colliding price
-    labels/pills are left out rather than half-covered. Shown only while
-    "near me" is open.
-  - List in the station sheet when no station is selected: radius chips
-    5/10/20 km (default 10 km: median ~40 stations, ≥ 3 in 99% of places,
-    measured), sort Price (default; "to verify" last) / Distance, both saved
-    and read when `NearMeViewModel` is created, like the fuel choice.
-    Rows: class icon and words, price, brand, distance as the crow flies
-    (whole km when the fix is worse than 500 m), motorway badge, report age.
-    A row selects the station and shows it (the sheet is lowered first, so
-    the station opens collapsed with the chosen fuel); Back returns to the
-    list (collapsed, even if it was expanded).
-    Only the header (title, sort, radius) is fixed; all rows scroll in one
-    list, back at the top when the sheet collapses.
-    Positions by drag or swipe, one step each: full ↔ two stations ↔ header ↔
-    closed; a long drag let go at the bottom closes (by place, never speed).
-  - Empty-map tap: with a station selected, leaves it (back to the list as
-    it was, or nothing); otherwise lowers the list to its header: title,
-    order and radius (kept, so the circle on the map stays explained).
-    Title, drag up or the location button bring it back. Back: station → list → collapsed → closed;
-    minimised → closed.
-  - Play Store: no background-location declaration needed; location never
-    leaves the phone, so the Data safety form declares nothing collected.
-    A privacy policy URL is still required for every app.
 - Cluster "from" prices exclude prices "to verify" and duty-free Livigno
   (`StationLayers.fromPrice`).
 - No analytics, no tracking, no personal data collected.
