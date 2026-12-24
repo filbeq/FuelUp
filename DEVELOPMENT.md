@@ -264,6 +264,28 @@ and on again.
 every Android version). On Android 13+ the same choice also appears in the
 system's Settings → Apps → FuelUp → Language.
 
+### Testing on the phone
+
+How to drive the owner's phone from adb. The safety rules (which app, snapshot
+and restore, Wi-Fi only, screenshots) are in CLAUDE.md "Phone and tests".
+
+- **What to snapshot, restore and diff:** `shared_prefs/settings.xml`,
+  the AppCompat language record in `files/`, system `accelerometer_rotation`,
+  `user_rotation`, `font_scale` (and radios if airplane mode is used).
+- Landscape on the phone: `uiautomator` bounds can be clipped/offset near the
+  edges (credits, gear); check against a screenshot before tapping there. MIUI
+  resets `user_rotation` to 0 when the (portrait-only) launcher comes to front.
+- Drive the phone by element text (`uiautomator dump`, tap the node's bounds
+  centre), not fixed coordinates: layouts move (sheets, panels). A reinstall
+  closes the app.
+- Mobile data: `settings get global mobile_data` reads 0 even when it is on
+  (dual SIM). Read `mUserMobileDataState` in `dumpsys telephony.registry`. To
+  go offline: `svc data disable` + `svc wifi disable`, check that a ping
+  fails before starting the app, restore Wi-Fi first.
+- App settings live in `shared_prefs/settings.xml`; edit them for tests with
+  `adb shell "run-as io.github.filbeq.fuelup.debug sed -i '…' shared_prefs/settings.xml"`
+  (quote the whole command, or the device shell treats `<` as a redirect).
+
 ### Code map
 
 | Path (under `android/app/src/main/`) | What it does |
@@ -1829,3 +1851,183 @@ kept (Redmi, Android 11): only when the owner asks. Compass: needs fingers.
 Done for 0.4.0 on the tablet emulator (2026-12-22): one tutorial replay from
 Settings in landscape (skipped when #25 was done): stays in landscape, all six
 pages, "Close" → Settings, near me → the map.
+
+### Before the Play Store
+
+- **Name and package stay** (owner's decision, 2026-12-12): "FuelUp" and
+  `io.github.filbeq.fuelup` (applicationId and Kotlin package) on the Play
+  Store too. The other "FuelUp" there (`com.takeapp.fuelup`) is a fuel
+  log/consumption tracker, a different purpose; a new applicationId would be
+  a new app for Android (no update over the installed release, favourites
+  lost). Before publishing: check the EU trademark databases (TMview/EUIPO)
+  for "FuelUp"; the store listing must make the purpose (fuel prices map)
+  clear. For Play to update a GitHub install, Play App Signing must use our
+  own release key (signatures must match), which means uploading the private
+  release key to Google (decide when publishing).
+- Privacy policy URL (required for every app; the README's privacy section
+  can become a page on GitHub Pages); Data safety form: nothing collected.
+- Build with `-PupdateCheck=false` (no update notice from GitHub).
+- Release signing (keystore kept out of git), release build check on all
+  ABIs, store listing, screenshots, IODL 2.0 attribution in the listing.
+- No background-location declaration is needed; location never leaves the phone,
+  so the Data safety form declares nothing collected. The same holds for the
+  backup of the favourites (Android's, not the app's): recheck Google's wording
+  when filling the form in.
+
+## History
+
+What each step and release brought, and what was checked. Open work is on
+[GitHub](https://github.com/filbeq/FuelUp/issues), in issues and milestones.
+
+### Steps
+
+1. Pipeline script producing clean JSON locally, with tests.
+2. GitHub Action + GitHub Pages publishing.
+3. Android skeleton: builds, runs, shows a MapLibre map (OpenFreeMap), i18n set
+   up.
+4. Load JSON, show clustered station markers (MapLibre GeoJSON clustering). Map
+   labels follow the app language (`name:it` / `name:en`), falling back to the
+   local name (`name`).
+5. Station detail: prices per fuel, self/served, last update date.
+6. Fuel filter + marker colors by relative price (cheap → expensive).
+   - **6b** Settings screen (theme, map style, language incl. Android < 13) and
+     a readable dark map style (fiord); Navigation 3 for map, settings and
+     About.
+   - **6c** UI fixes: settings switches + language dropdown, smaller translucent
+     clusters sized by count, "Ink blue" palette (no green/orange/red in the
+     UI).
+   - **6d** Map fixes: drop stations placed in another province (pipeline), link
+     stations at the same spot, cluster count + "from" price pill.
+7. "Near me" with location permission: my-location button, accuracy disc,
+   cheapest-nearby list (5/10/20 km, price/distance).
+8. In parts:
+   - 8.1: map kept alive across screens (no reload after Settings/About); camera
+     stays put across rotation (no jump back to an old "near me" circle).
+   - 8.2: fuel selector button + bottom sheet with coloured fuel tiles and
+     legend, regular-size location FAB, "Update data now" in Settings.
+   - 8.3: side panel on wide windows (landscape phones, tablets); checked on the
+     phone and a Pixel Tablet emulator, incl. screenrecord of panel open/close
+     and rotations.
+   - 8.4: full-screen map, floating gear, status bar icons + scrim following the
+     map; checked on the phone (light/dark map, portrait/landscape,
+     screenrecords) and the tablet emulator.
+   - 8.5: search (stations, municipalities) with a search bar on top of the map,
+     municipality names in title case; checked on the phone (portrait/landscape,
+     light/dark map, near-me interplay, screenrecord).
+   - 8.6: favourite stations (star, empty-search list, map mark, re-registered
+     stations, backup of the favourites file only); checked on the phone
+     (light/dark map, landscape, near-me distances, faked missing and
+     re-registered favourites). Backup restore itself untested (needs a Play
+     Store install or `bmgr`).
+   - 8.7: Navigate in the collapsed sheet, launch on the user's position, sheet
+     shadow, one floating surface colour, brand searches by distance; checked on
+     the phone (light/dark, landscape, launch logs) and the tablet emulator (no
+     permission: no dialog at launch). The > 500 m re-frame path is unit-tested
+     only (on the phone the fresh fix matched the last-known one).
+   - 8.8: own compass button; checked on the phone in portrait and landscape.
+   - 8.9 (issue #1): area list; checked on the phone (town search, Search this
+     area, near me → area, fuel change, row → Back, landscape panel, dark; "zoom
+     in" + auto-fill with a temporary 10 km limit, adb can't pinch).
+   - 8.10 (issue #2): data date label; checked on the phone (after midnight, and
+     "ieri" / late with a shifted test clock; About).
+   - Publishing made robust: every 2 h with skip-if-unchanged, plus a staleness
+     alarm (`check-data.yml`); both verified on GitHub on 2026-10-03 (replaced
+     by the lean publish workflow on 2026-10-22).
+9. First GitHub pre-release, 0.1.0: release build, signing, release workflow,
+   licence, README done; release build tested on the phone on 2026-10-03
+   ("Release test checklist" passed, no crash; R8 needed no keep rules; compass
+   untested, adb can't rotate the map). Found and fixed on the way: black search
+   results in the dark theme, library pseudo-locale texts. v0.1.0 published on
+   2026-10-03 by the release workflow.
+
+### Release log
+
+Release 0.2.0 (2026-10-08): area list (8.9) and data date label (8.10);
+tag `v0.2.0`, GitHub pre-release by the workflow, signed with the same
+certificate as 0.1.0 (`a518a687…`). Installed with `adb install -r` over the
+owner's 0.1.0 on the phone: an update (firstInstallTime kept), no crash;
+fuel choice, theme, near-me radius/sort and cached prices kept (checked on
+screen; the release app had no favourites, so their survival is untested).
+Same day GitHub dropped every scheduled publish run after 00:58 UTC: the app
+rightly showed "Aggiornamento in ritardo" at 14:28; needs a manual run of
+"Publish fuel data" (Actions tab).
+
+Release 0.3.1 (2026-12-13): start-up fixes (issues #9, #10, #11), shorter
+pill texts, a failed check explained in Settings; #12 closed as not planned.
+Tag `v0.3.1`, GitHub pre-release by the workflow, same certificate
+(`a518a687…`). On 2026-12-14 the published APK was installed with
+`adb install -r` over the owner's 0.3.0: an update (firstInstallTime kept);
+favourites, fuel choice, theme, map style, language, near-me radius/sort and
+cached prices kept (same screens before and after). Release checklist passed,
+no crash. Not tested: first start without cache (would clear the owner's
+data), permission request (already granted), compass (adb can't rotate the
+map). Offline start was tested with mobile data off (Wi-Fi was already off),
+not airplane mode. Found, both already in 0.3.0 (from the code): #15, #16.
+
+Release 0.4.0 (2026-12-22): #7, #13, #15–#21, #25, #26, map credits
+kept above the navigation bar, README rewritten with screenshots. Tag `v0.4.0`,
+GitHub pre-release by the workflow, same certificate (`a518a687…`). Update over
+the published 0.3.1 tested on an API 36 emulator with the signed dry-run APK
+(ARM code translated; every file inside is identical to the published APK's):
+favourite, fuel, theme and cached prices kept, no tutorial, no
+crash. On 2026-12-23 the release checklist was done on the owner's phone with
+the published APK, no crash: update over 0.3.1 (firstInstallTime, a favourite,
+fuel, theme, map style, language, radius, order and prices kept, no tutorial),
+then every item of "Release test checklist", compass and tilt
+by the owner's fingers. The day's prices had come straight from MIMIT. Found,
+fixed in 0.4.1: #29 (a list at its top hides better stations when it is re-ordered)
+and #30 (dark status bar icons on the dark search screen, also in 0.3.1).
+Not verified on the release app: first start without prices and refusing the
+location permission (would touch the owner's data; done with FuelUp Dev);
+the update notice (0.4.0 is the newest, so the check only had to stay silent,
+and it did); a first download straight from MIMIT; Play Protect's wording.
+The favourite of 14 Dec was missing before this test: no code path removes one
+by itself, and the update kept one, so it counts as removed by hand or kept in
+FuelUp Dev.
+
+Release 0.4.1 (2026-12-23, bug fixes only): #29–#38 and #40. Tag `v0.4.1`,
+GitHub pre-release by the workflow, same certificate (`a518a687…`). Before the
+tag: the measure build (R8) tried on the phone as FuelUp Dev, no crash; update
+over the published 0.4.0 on a temporary API 36 emulator with the signed dry-run
+APK (every file inside identical to the published APK's): favourite, fuel, theme
+and prices kept, no crash. The release checklist was not repeated on the
+published APK. To confirm by the owner: the real update notice on the 0.4.0 of
+the phone (left there on purpose), then the update itself.
+Checked with failing-first unit tests (not #29's scroll, #30, #35, #37: no UI
+tests), on the phone and on an API 36 emulator. #35 was reproduced only with the
+animation slowed down; #34 can't be provoked on a device.
+
+### Checks per issue
+
+What the topic sections above don't say:
+
+- #7: phones on 0.3.1 or older have no check: the first notice users can see is
+  for the version after 0.4.0.
+- #15: checked on the phone with the test server and with Wi-Fi and mobile data
+  off (Settings on a first run while offline: unit-tested only).
+- #16: checked on the phone (both directions, each edge, light and dark, panned
+  away, theme change, screenrecords) and the tablet emulator. A user action in
+  the ~70 ms before the move can't be made on the phone (the system's rotation
+  animation takes the touches): unit-tested only.
+- #17: checked on the phone with a delayed download (launch fix, location
+  button, rotation, drag during the animation), and by hand with pinch,
+  two-finger rotate, tilt and double-tap-and-drag. The re-frame after a fresher
+  launch fix: checked on the emulator with #26.
+- #18: MIMIT as fallback when the published copy fails, and no more crash on an
+  impossible data date. Checked on the phone with the test server (each failure,
+  and the real MIMIT over Wi-Fi).
+- #19: checked on the phone with the test server (grant before and after the
+  data, drag before the data → "Search this area", location button after "Inizia
+  ora", refusal, already granted, landscape panel) and TalkBack with the owner.
+- #20: it also affected town searches on a fresh start and after near me, not
+  only the first download. Checked on the phone with the test server (old and
+  new build, same steps); wide layout in phone landscape only.
+- #21: checked on the phone (45°/30° through both rotations and a theme change,
+  compass reset, station brought into view and `Reveal` at 60°, flat map as
+  before; a language change not tried).
+- #26: checked on the phone (radius in each position, 0/1 station, turned map,
+  dark, landscape, 130% font, first download with the test server, station
+  picked while the circle waits, recordings frame by frame; gestures tried by
+  the owner) and the emulator (360 × 640 dp, tablet, fresh fix 4 km away).
+- #4: the "Ministry only answers from Italy" note was checked with the test
+  server only (#15), not on a real non-Italian network.
