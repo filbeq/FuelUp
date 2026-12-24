@@ -1559,7 +1559,7 @@ adb shell appops set com.android.shell android:mock_location allow
 for p in gps network fused; do
   adb shell cmd location providers add-test-provider $p
   adb shell cmd location providers set-test-provider-enabled $p true
-  adb shell cmd location providers set-test-provider-location $p --location 43.66,10.63 --accuracy 20
+  adb shell cmd location providers set-test-provider-location $p --location 43.77,11.25 --accuracy 20
 done
 ```
 
