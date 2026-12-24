@@ -48,6 +48,8 @@ paths:
 
 ## Texts and languages
 
+- On-screen texts give a concept, not an explanation (CLAUDE.md "UI"); longer text
+  only in About, Settings or docs.
 - No hard-coded user-facing strings; everything in `strings.xml`: `values/` =
   English (default), `values-it/` = Italian. Adding a language: DEVELOPMENT.md
   "Localization rules".
