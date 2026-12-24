@@ -51,39 +51,6 @@ diesel only as HVO or another non-standard product were hidden.
   (ViewModel + StateFlow). Package `io.github.filbeq.fuelup`, app name FuelUp.
   Debug builds: id `io.github.filbeq.fuelup.debug`, name "FuelUp Dev", "DEV"
   badge on the icon (`src/debug/res`), installed next to the release app.
-- Toolchain: AGP 9 (Kotlin is built in: do not apply `org.jetbrains.kotlin.android`),
-  Compose compiler plugin matching the Kotlin version, version catalog in
-  `gradle/libs.versions.toml`. minSdk 26, targetSdk 36, compileSdk 37 (required
-  by current AndroidX). Open/build the `android/` folder, not the repo root.
-- Navigation (step 6b): Navigation 3 (`androidx.navigation3`). The back stack
-  is a saved list of `@Serializable` screens (`MapRoute`, `SettingsRoute`,
-  `AboutRoute`, `TutorialRoute`) in `ui/FuelUpApp.kt`; system Back pops it. The map's ViewModel,
-  camera and selected station live above the navigation, so they survive other
-  screens. The station sheet is part of the map screen and gets Back first.
-- Map kept alive (step 8.1): `MapScreen` is composed outside `NavDisplay`,
-  underneath it; the `MapRoute` entry is an empty placeholder and other screens
-  are drawn over the map, so Back never rebuilds the MapView (was ~1.3 s of
-  style + data reload). While covered (`covered` = back-stack top isn't the
-  map) the map's Back handler is off and its semantics are cleared (TalkBack).
-  The MapView is **not** paused while covered: MapLibre draws only on change
-  (CPU ~0% behind Settings), and pausing it flashed dark on Back after the app
-  had been in the background (seen in a screen recording).
-- Settings (step 6b, controls 6c): gear button top right → Settings → About,
-  and "Rivedi il tutorial" (#25).
-  Theme: switch "follow system theme" + "dark theme" (enabled only when the
-  first is off); map style: "automatic map style" + "dark map", same pattern.
-  Turning an automatic switch off keeps what is on screen (no flip). Language:
-  dropdown (system / Italiano / English).
-  Theme and map style saved in SharedPreferences (`AppSettingsStore`, same file
-  as the fuel choice); the saved theme is applied before the first frame,
-  and `SettingsViewModel` reads the settings when it is created (not in a
-  coroutine), so the map's first style is the saved one (issue #9).
-- AppCompat (step 6b): `MainActivity` is an `AppCompatActivity` with an
-  AppCompat DayNight window theme, so `AppCompatDelegate` can switch the app
-  language (`setApplicationLocales`, stored by AppCompat's
-  `AppLocalesMetadataHolderService` on Android < 13 and by the system on 13+,
-  in sync with the system per-app picker) and light/dark
-  (`setDefaultNightMode`). Compose and Material 3 are unaffected.
 - Wide layout (step 8.3): when the window is >= 600 dp wide (Material width
   class medium+, `isWideWindow()` in `ui/WindowSize.kt`, needs
   `material3-adaptive`), the station details and the near-me list are a side
@@ -245,46 +212,6 @@ diesel only as HVO or another non-standard product were hidden.
   not the app theme. On the dark map its colour is only moderately different
   from the grey "average" marker (ΔE ≈ 11); the form (translucent ring + "da"
   label vs small solid disc) keeps them apart.
-- Measure build (cold-start step): build type `measure` = release-like (R8,
-  not debuggable, profileable), debug key, installed as FuelUp Dev over the
-  debug build (no `run-as` while installed: snapshot first). Logging in
-  `PerfLog`/`StartupProbe`/`MapRequestLog`, gated on `BuildConfig.PERF_LOG`
-  (off in release, removed by R8); the request log needs `compileOnly`
-  OkHttp equal to MapLibre's (check on MapLibre upgrades).
-- Debug builds are arm64-only to keep installs small; the release APK has
-  arm64-v8a + armeabi-v7a (~25 MB, every real phone; x86/x86_64 left out).
-- Releases (step 9): GitHub Releases only for now, GPL-3.0 (© filbeq;
-  LICENSE, THIRD_PARTY_NOTICES.md, legal notice in About). R8 +
-  resource shrinking on; `proguard-rules.pro` holds only rules proven
-  necessary. `appVersionName` in `app/build.gradle.kts` is the single version
-  source; versionCode = MAJOR×10000 + MINOR×100 + PATCH. Versioning
-  (owner's decision, 2026-12-12): any new user-visible feature → MINOR + 1,
-  PATCH back to 0; only bug fixes and/or performance improvements → PATCH
-  + 1; MAJOR stays 0 until the owner decides 1.0.0 (stable app, or the
-  first Play Store release). Signing: PKCS12
-  keystore outside the repo (owner's, backed up), from env vars in CI or
-  git-ignored `android/keystore.properties` locally; none → unsigned APK.
-  `.github/workflows/release.yml`: tag `vX.Y.Z` (must match appVersionName,
-  needs `release-notes/X.Y.Z.md`) → tests, lint, signed APK, `gh release
-  create` (pre-release while 0.x) with APK + R8 mapping; manual run = dry run
-  (artifact only). Secrets: `RELEASE_KEYSTORE_BASE64`,
-  `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`. Details and the release
-  test checklist: DEVELOPMENT.md "Releases".
-- Update notice (issue #7, `data/AppUpdate.kt`, `ui/update/`): 3 s after the app
-  comes to the front, at most once per Italian calendar day, it reads GitHub's
-  list of releases (not `/releases/latest`: that skips pre-releases);
-  independent of prices, MIMIT and the publish workflow. Any answer, also an
-  error or the shared-IP limit (60/hour, no token, ETag useless), counts as
-  today's check; no answer doesn't. Every failure is silent. Counted: tag
-  `vX.Y.Z`, uploaded APK, page in this repo, higher than installed. Only the version
-  is saved, the link is rebuilt from it. Notice: Material dialog, once per version
-  (counted when it appears), "Scarica" opens the release page (never a download or
-  install in the app). It waits for the tutorial and the first download, and
-  while search, fuel panel, a station, a near-me message or another screen is
-  open; **errors never hold it back** (owner's decision: when prices fail, the
-  update may be the cure). Row at the top of Settings until updated. FuelUp
-  Dev and measure: off unless `-PreleasesUrl=`. A Play Store build must use
-  `-PupdateCheck=false`.
 - Theme: fixed FuelUp light/dark palette, light or dark per the Theme setting
   (system default unless chosen in Settings); no dynamic colour.
   The window theme sets `android:forceDarkAllowed="false"` (issue #5): MIUI's
@@ -356,8 +283,6 @@ diesel only as HVO or another non-standard product were hidden.
   (OpenFreeMap, © OpenMapTiles) always visible in a corner of the map (OSMF
   guidelines), and listed with links in the About screen. MapLibre's own
   attribution button and logo are disabled to avoid duplicates.
-- MapLibre's library manifest also declares `ACCESS_WIFI_STATE`: removed in
-  our manifest (`tools:node="remove"`).
 - No API keys or secrets are needed by the app.
 - Data (issue #4, 0.3.0): at most one refresh a day, cached on device, works
   offline from cache, shows the data date and a clear error state. Two
@@ -445,38 +370,6 @@ Cost of a direct refresh: ~6–12 s, 2.6–3.2 s of it cleaning,
     (e.g. `1,849 €/l` vs `€1.849/l`, and `1,794 €/kg` for methane)
   - fuel type labels come from string resources keyed by the enum;
     station names/addresses stay as provided by MIMIT
-- Language: the in-app setting works on every Android version (AppCompat);
-  on Android 13+ it is the same setting as the system per-app language picker.
-- Tutorial replay (issue #25): the same `TutorialScreen` with `replay = true`,
-  as a back-stack screen; never writes the `tutorial` key; page 6's text button
-  is "Chiudi" → Settings; near me goes to the map, which asks for the
-  permission. The portrait lock is set in `FuelUpApp` from whether the tutorial
-  is open, never restored from a remembered value.
-- First-run tutorial (issue #19, `ui/tutorial/`): six pages over
-  the first download, an overlay in `FuelUpApp` (not a back-stack entry; Back
-  = previous page, on page 1 leaves the app). Shown when key `tutorial` is
-  `STARTED`, or missing with no cache (`NONE`/`STARTED`/`SEEN`,
-  `data/Tutorial.kt`): users updating with prices never see it. Real
-  components on a drawn invented town (`DrawnMap`, map style's colours, no
-  tiles, no parks: green reads as a price); all show-only except page 2's fuel
-  panel, which saves the choice through `MapViewModel.setChoice`. Page 6:
-  a preview of near me (position, circle, example stations, drawn like the
-  map's), filled "Vedi i distributori vicini" / "Show stations near me",
-  which asks for the location permission only on that tap (own launcher, coarse + fine); granted (or
-  already granted) → the tutorial closes and `FuelUpApp` raises the saved
-  `nearMeRequest` counter, on which `MapScreen` runs `openNearMe()`, the
-  my-location button's own code (so "Automatic camera moves" apply; a saved
-  handled counter stops a repeat after rotation); refused → the app starts
-  as usual, no near-me panel, no message. Text button "Inizia senza
-  posizione" / "Start without location": just the map. Bottom
-  row: Indietro (from page 2; with TalkBack a swipe moves between items, not
-  pages), dots centred, Avanti. Phones (smallest width < 600 dp) held in
-  portrait while it is open, released when it closes; tablets turn freely.
-  TalkBack checked with the owner (22 Dec 2026): text before illustration
-  (traversal group), illustrations silent, page announced, card announced
-  once per phase; the map's description is ours ("Mappa dei distributori",
-  MapLibre's was English-only). Texts, layout, checks and TalkBack testing
-  tips: DEVELOPMENT.md "First-run tutorial".
 - Launch (step 8.7): if the location permission is already granted, the app
   opens on the user (never asks at launch): a last-known fix up to 10 min old
   at once, else a fresh one (20 s); 5 km circle framed for that view only
