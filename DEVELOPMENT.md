@@ -1882,6 +1882,7 @@ pages, "Close" → Settings, near me → the map.
 
 What each step and release brought, and what was checked. Open work is on
 [GitHub](https://github.com/filbeq/FuelUp/issues), in issues and milestones.
+An idea with no issue yet: price history.
 
 ### Steps
 
