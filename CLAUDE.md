@@ -11,12 +11,18 @@ later: build everything as if it will be published.
   small enough to be tested on a real phone before moving on.
 - Non-trivial work: plan first, wait for the owner's OK. If a fix grows beyond the
   plan, stop and say so. Finish each step with a working build and a commit before
-  starting the next. App code is pushed only after a report and the owner's OK.
+  starting the next.
+- Once a plan is approved, local commits need no further OK. Pushing code, config or
+  workflows needs a report and the owner's OK. Docs-only changes can be committed
+  and pushed without asking.
 - Reports say what was reproduced, how a fix is known to work, and what stays
   unverified.
 - Limits for measurements are set before measuring. Speed is measured on the
   measure build only (DEVELOPMENT.md "Measuring start-up").
-- When in doubt about safety or data: warn, don't hide.
+- When in doubt about safety or data, warn instead of hiding. Drop only what is
+  clearly wrong and would mislead (e.g. a wrong position, because Navigate would
+  lead there), after counting what is dropped. This is for new decisions: today's
+  drops stay as they are.
 - Whenever a rule filters data or what the UI shows (cleaning, fuel choice,
   ranking, search), count what it leaves out entirely and look at a few examples
   before accepting it (#23 came from a filter whose exclusions were never
@@ -111,8 +117,8 @@ the phone". Read it before the first adb command of a session.
   daily app, installed from a GitHub Release) and "FuelUp Dev"
   (`io.github.filbeq.fuelup.debug`, `installDebug`). All tests use FuelUp Dev:
   every `run-as`, `am start`, `am force-stop`, `pm` command names the `.debug` id.
-- Never install over, clear, uninstall or downgrade the release app; a release
-  build is tested only when the owner asks, after a snapshot.
+- The release app is never installed over, cleared, uninstalled or downgraded unless
+  the owner explicitly asks; a release build is tested only then, after a snapshot.
 - Before testing, snapshot the real state (app settings, language, rotation, font
   scale, radios) and restore exactly that afterwards (never assume values), then
   diff.
