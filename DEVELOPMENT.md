@@ -1293,7 +1293,7 @@ the reported accuracy with a small centre mark (no precise-looking dot), and
 the search radius as a circle: a thin dashed line and a very light fill, so
 roads and place names stay readable. Teal, in a shade per map darkness; the
 one exception to "no green outside prices", for the circle, its dot and the
-accuracy disc only (see the palette in CLAUDE.md). The source has tolerance 0:
+accuracy disc only (see the palette in `.claude/rules/ui-style.md`). The source has tolerance 0:
 MapLibre's default simplification left a small accuracy disc with 16 corners. MapLibre stretches the dashes while zooming in
 and shortens them again at each whole zoom level: its dash lengths can't be
 fixed on screen. Disc and circle lie under the stations; the centre
