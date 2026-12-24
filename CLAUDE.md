@@ -135,8 +135,8 @@ the phone". Read it before the first adb command of a session.
 
 ## Topic rules (`.claude/rules/`)
 
-Each loads by itself when a file it is about is opened, not on a search or a shell
-command. When planning, or working without opening the files, read it first.
+Each loads by itself when a file it is about is opened, not on a search, `sed -i` or
+adb. When planning, or working without opening the files, read it first.
 
 | File | About |
 |---|---|
