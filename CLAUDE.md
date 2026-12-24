@@ -28,6 +28,7 @@ diesel only as HVO or another non-standard product were hidden.
   imperative mood, short subject line (≤ 60 chars), Conventional Commits prefix:
   `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `ci:`.
   Example: `feat(android): cluster station markers on map`.
+- The commit that completes an issue says "Fixes #N" in its body.
 - Docs: `README.md` is for users of the app (what it does, data notice,
   privacy, credits); developer instructions go in `DEVELOPMENT.md`.
 - Never commit secrets (API keys, keystores, `local.properties`). Keep
